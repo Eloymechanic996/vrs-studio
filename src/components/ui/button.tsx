@@ -18,7 +18,7 @@ const buttonVariants = cva(
         success: "bg-green-700/90 text-white hover:bg-green-700",
       },
       size: {
-        sm: "h-8 px-3 text-xs",
+        sm: "h-8 px-3 text-xs pointer-coarse:min-h-10 pointer-coarse:min-w-10",
         md: "h-10 px-4 text-sm",
         lg: "h-12 px-6 text-base",
         xl: "h-14 px-8 text-lg",

@@ -67,7 +67,7 @@ export function ShareToggle({
       <button
         type="button"
         onClick={copy}
-        className="rounded p-1 text-muted hover:bg-surface hover:text-foreground"
+        className="grid h-8 w-8 shrink-0 place-items-center rounded text-muted hover:bg-surface hover:text-foreground pointer-coarse:h-10 pointer-coarse:w-10"
         aria-label="Copiar enlace"
       >
         {copied ? <Check className="h-3.5 w-3.5 text-success" /> : <Copy className="h-3.5 w-3.5" />}
@@ -76,7 +76,7 @@ export function ShareToggle({
         type="button"
         onClick={toggle}
         disabled={pending}
-        className="border-l border-border/60 pl-2 text-xs text-muted hover:text-foreground"
+        className="min-h-8 border-l border-border/60 pl-2 text-xs text-muted hover:text-foreground pointer-coarse:min-h-10"
       >
         Hacer privada
       </button>

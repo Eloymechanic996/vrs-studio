@@ -139,19 +139,24 @@ export function SetupTab({
           <CardHeader>
             <CardTitle>{group.title}</CardTitle>
           </CardHeader>
-          <CardContent className="grid gap-3">
+          {/* En tablet, dos columnas: la página se reduce a la mitad. Con las 3 tarjetas en fila (lg), una. */}
+          <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
             {group.fields.map((field) => (
               <Field key={field} label={field}>
                 <Input
                   value={values[group.key][field] ?? ""}
                   readOnly={field === RATIO_FIELD}
                   placeholder={field === RATIO_FIELD ? "Automática" : undefined}
+                  // Piñón y corona son siempre números enteros: teclado numérico en el móvil.
+                  inputMode={field === PINION_FIELD || field === CROWN_FIELD ? "numeric" : undefined}
+                  enterKeyHint="next"
+                  autoComplete="off"
                   onChange={(e) => change(group.key, field, e.target.value)}
                 />
               </Field>
             ))}
             {group.key === "engine" ? (
-              <Field label="Notas" className="mt-2">
+              <Field label="Notas" className="mt-2 sm:col-span-2 lg:col-span-1">
                 <Textarea
                   value={engineNotes}
                   onChange={(e) => change("engine", "notes", e.target.value)}

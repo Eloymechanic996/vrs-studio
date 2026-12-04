@@ -78,7 +78,7 @@ export default async function PublicSessionPage({
           <Badge variant="muted" className="ml-2">
             Solo lectura
           </Badge>
-          <Link href="/login" className="ml-auto text-xs text-muted hover:text-foreground">
+          <Link href="/login" className="ml-auto inline-flex min-h-10 items-center px-2 text-xs text-muted hover:text-foreground pointer-fine:min-h-0">
             Entrar
           </Link>
         </div>
@@ -151,7 +151,7 @@ export default async function PublicSessionPage({
             <CardTitle>Vueltas ({laps.length})</CardTitle>
           </CardHeader>
           <CardContent className="p-0">
-            <div className="overflow-x-auto">
+            <div className="relative overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="text-left text-xs uppercase tracking-wider text-muted">

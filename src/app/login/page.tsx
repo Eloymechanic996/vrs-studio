@@ -32,7 +32,7 @@ export default async function LoginPage({
 
   const social = await getSocialLogins();
   const mode: LoginMode = rawMode === "signup" || rawMode === "forgot" ? rawMode : "signin";
-  const link = "text-accent hover:underline";
+  const link = "text-accent hover:underline inline-flex items-center pointer-coarse:-my-2.5 pointer-coarse:min-h-10";
 
   return (
     <div className="grid min-h-full place-items-center px-4 py-12">
@@ -77,7 +77,7 @@ export default async function LoginPage({
                 </p>
               )}
               <p>
-                <Link href="/privacidad" className="hover:text-foreground">
+                <Link href="/privacidad" className="hover:text-foreground inline-flex items-center pointer-coarse:-my-2.5 pointer-coarse:min-h-10">
                   Política de privacidad
                 </Link>
               </p>

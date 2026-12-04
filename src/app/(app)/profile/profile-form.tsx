@@ -227,7 +227,7 @@ export function ProfileForm({
                 <Save className="h-4 w-4" />
                 Guardar perfil
               </Button>
-              <Link href="/settings" className="inline-flex items-center gap-1 text-sm text-muted hover:text-foreground">
+              <Link href="/settings" className="inline-flex min-h-10 items-center gap-1 text-sm text-muted hover:text-foreground pointer-fine:min-h-0">
                 <Settings className="h-4 w-4" />
                 Correo, contraseña y cuenta
               </Link>

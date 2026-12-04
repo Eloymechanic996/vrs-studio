@@ -13,9 +13,9 @@ export function AppShell({
 }) {
   return (
     <div className="flex min-h-full flex-col">
-      <header className="sticky top-0 z-40 border-b border-border/80 bg-background/80 backdrop-blur-md">
+      <header className="sticky top-0 z-40 border-b border-border/80 bg-background/80 pt-[env(safe-area-inset-top)] backdrop-blur-md">
         <div className="mx-auto flex h-14 w-full max-w-7xl items-center gap-3 px-4 sm:px-6">
-          <Link href="/" className="flex items-center gap-2 group">
+          <Link href="/" className="group flex min-h-10 items-center gap-2">
             <span className="grid h-8 w-8 place-items-center rounded-md bg-gradient-to-br from-accent to-accent-2 text-on-accent">
               <Timer className="h-4 w-4" />
             </span>
@@ -33,7 +33,7 @@ export function AppShell({
               href="/profile"
               aria-label="Perfil"
               title="Perfil"
-              className="flex items-center gap-2 rounded-full pr-1 text-xs text-muted hover:text-foreground md:pr-2"
+              className="flex min-h-10 min-w-10 items-center justify-center gap-2 rounded-full pr-1 text-xs text-muted hover:text-foreground md:pr-2"
             >
               <Avatar src={user.avatarUrl} name={user.name} />
               <span className="hidden max-w-40 truncate md:inline">{user.name}</span>
@@ -42,7 +42,7 @@ export function AppShell({
               href="/settings"
               aria-label="Configuración"
               title="Configuración"
-              className="grid h-8 w-8 place-items-center rounded-md text-muted hover:bg-surface hover:text-foreground"
+              className="grid h-8 w-8 place-items-center rounded-md text-muted hover:bg-surface hover:text-foreground pointer-coarse:h-10 pointer-coarse:w-10"
             >
               <Settings className="h-4 w-4" />
             </Link>
@@ -55,10 +55,10 @@ export function AppShell({
         {children}
       </main>
 
-      <footer className="border-t border-border/40 bg-background/60">
+      <footer className="border-t border-border/40 bg-background/60 pb-[env(safe-area-inset-bottom)]">
         <div className="mx-auto flex max-w-7xl justify-center gap-3 px-4 py-4 text-xs text-muted sm:px-6">
           <span>VRS Studio · Control de competición</span>
-          <Link href="/privacidad" className="hover:text-foreground">
+          <Link href="/privacidad" className="hover:text-foreground pointer-coarse:-my-3 pointer-coarse:py-3">
             Privacidad
           </Link>
         </div>

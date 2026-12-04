@@ -12,13 +12,13 @@ import {
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { SESSION_TYPE_LABELS, SESSION_TYPES } from "@/lib/labels";
 import { computeLapStats } from "@/lib/stats";
 import type { Lap, SessionType } from "@/lib/supabase/types";
-import { formatLapTime, parseDateOnly } from "@/lib/utils";
+import { formatLapTime, parseDateOnly, cn } from "@/lib/utils";
 import { todayISO, upcomingLabel } from "@/lib/session-dates";
 
 const PAGE_SIZE = 24;
@@ -106,17 +106,13 @@ export default async function DashboardPage({
           <p className="text-sm text-muted">Tus tests, carreras y libres.</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Link href="/compare">
-            <Button variant="secondary" size="lg">
-              <GitCompare className="h-4 w-4" />
-              Comparar
-            </Button>
+          <Link href="/compare" className={buttonVariants({ variant: "secondary", size: "lg" })}>
+            <GitCompare className="h-4 w-4" />
+            Comparar
           </Link>
-          <Link href="/sessions/new">
-            <Button size="lg">
-              <Plus className="h-4 w-4" />
-              Nueva sesión
-            </Button>
+          <Link href="/sessions/new" className={buttonVariants({ variant: "primary", size: "lg" })}>
+            <Plus className="h-4 w-4" />
+            Nueva sesión
           </Link>
         </div>
       </div>
@@ -154,7 +150,7 @@ export default async function DashboardPage({
           </h2>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {(upcoming ?? []).map((s) => (
-              <Link key={s.id} href={`/sessions/${s.id}`} className="group block">
+              <Link key={s.id} href={`/sessions/${s.id}`} className="group block min-w-0">
                 <Card className="h-full border-dashed border-info/40 transition-all group-hover:border-info group-hover:bg-surface">
                   <CardHeader className="border-b-0 pb-2">
                     <div className="flex items-start justify-between gap-2">
@@ -197,8 +193,11 @@ export default async function DashboardPage({
             <CardDescription>
               Tus datos siguen guardados. Comprueba la conexión y recarga la página.
             </CardDescription>
-            <Link href="/" className="mt-2">
-              <Button variant="secondary">Reintentar</Button>
+            <Link
+              href="/"
+              className={cn(buttonVariants({ variant: "secondary", size: "md" }), "mt-2")}
+            >
+              Reintentar
             </Link>
           </CardContent>
         </Card>
@@ -223,11 +222,12 @@ export default async function DashboardPage({
                   : "Crea tu primera sesión para empezar a registrar tiempos, o prepárala para otro día."}
             </CardDescription>
             {!filtering && !hasUpcoming ? (
-              <Link href="/sessions/new" className="mt-2">
-                <Button>
-                  <Plus className="h-4 w-4" />
-                  Crear sesión
-                </Button>
+              <Link
+                href="/sessions/new"
+                className={cn(buttonVariants({ variant: "primary", size: "md" }), "mt-2")}
+              >
+                <Plus className="h-4 w-4" />
+                Crear sesión
               </Link>
             ) : null}
           </CardContent>
@@ -237,7 +237,7 @@ export default async function DashboardPage({
           {sessions.map((s) => {
             const stats = computeLapStats((s.laps ?? []) as Lap[]);
             return (
-              <Link key={s.id} href={`/sessions/${s.id}`} className="group block">
+              <Link key={s.id} href={`/sessions/${s.id}`} className="group block min-w-0">
                 <Card className="h-full transition-all group-hover:border-accent/40 group-hover:bg-surface">
                   <CardHeader className="border-b-0 pb-2">
                     <div className="flex items-start justify-between gap-2">
@@ -281,20 +281,24 @@ export default async function DashboardPage({
       {totalPages > 1 ? (
         <nav className="flex items-center justify-center gap-3" aria-label="Páginas">
           {page > 1 ? (
-            <Link href={pageHref(page - 1)}>
-              <Button variant="secondary" size="icon" aria-label="Página anterior">
-                <ChevronLeft className="h-4 w-4" />
-              </Button>
+            <Link
+              href={pageHref(page - 1)}
+              aria-label="Página anterior"
+              className={buttonVariants({ variant: "secondary", size: "icon" })}
+            >
+              <ChevronLeft className="h-4 w-4" />
             </Link>
           ) : null}
           <span className="text-sm text-muted">
             Página {page} de {totalPages}
           </span>
           {page < totalPages ? (
-            <Link href={pageHref(page + 1)}>
-              <Button variant="secondary" size="icon" aria-label="Página siguiente">
-                <ChevronRight className="h-4 w-4" />
-              </Button>
+            <Link
+              href={pageHref(page + 1)}
+              aria-label="Página siguiente"
+              className={buttonVariants({ variant: "secondary", size: "icon" })}
+            >
+              <ChevronRight className="h-4 w-4" />
             </Link>
           ) : null}
         </nav>

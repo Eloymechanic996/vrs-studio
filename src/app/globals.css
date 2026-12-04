@@ -196,7 +196,25 @@
   font-weight: 700;
 }
 
+/* En pantallas táctiles, los campos con letra pequeña suben a 16 px: con menos,
+   iPhone y iPad hacen zoom al tocarlos y descolocan toda la página. */
+@media (pointer: coarse) {
+  :is(input, select, textarea):is(.text-xs, .text-sm),
+  :is(input, select, textarea):not([class*="text-"]) {
+    font-size: 16px;
+  }
+}
+
+/* Toques: sin zoom por doble toque (marcar vueltas rápido en iPhone) ni espera de 300 ms. */
+a, button, input, select, textarea, label, summary,
+[role="button"], [role="tab"], [role="radio"] {
+  touch-action: manipulation;
+}
+
 body {
+  /* La app ocupa toda la pantalla (viewportFit: cover): margen para la muesca del iPhone en horizontal. */
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
   background:
     radial-gradient(1200px 600px at 90% -10%, color-mix(in srgb, var(--accent) var(--glow-opacity), transparent), transparent 60%),
     radial-gradient(1000px 600px at -10% 110%, color-mix(in srgb, var(--info) var(--glow-opacity), transparent), transparent 60%),

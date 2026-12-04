@@ -3,7 +3,8 @@ import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { RealtimeRefresher } from "@/components/realtime-refresher";
 import { SESSION_TYPE_LABELS, WEATHER_LABELS } from "@/lib/labels";
 import { todayISO, upcomingLabel } from "@/lib/session-dates";
@@ -12,19 +13,11 @@ import { ExportButtons } from "./export-buttons";
 import { SessionWorkspace } from "./session-workspace";
 import { ShareToggle } from "./share-toggle";
 
-export default async function SessionPage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
+export default async function SessionPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const supabase = await createClient();
 
-  const { data: session } = await supabase
-    .from("sessions")
-    .select("*")
-    .eq("id", id)
-    .maybeSingle();
+  const { data: session } = await supabase.from("sessions").select("*").eq("id", id).maybeSingle();
   if (!session) notFound();
 
   const [{ data: laps }, { data: events }, { data: setup }, { data: copyCandidates }] =
@@ -68,10 +61,12 @@ export default async function SessionPage({
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <Link href="/">
-            <Button variant="ghost" size="icon" aria-label="Volver">
-              <ArrowLeft className="h-4 w-4" />
-            </Button>
+          <Link
+            href="/"
+            aria-label="Volver"
+            className={cn(buttonVariants({ variant: "ghost", size: "icon" }), "shrink-0")}
+          >
+            <ArrowLeft className="h-4 w-4" />
           </Link>
           <div>
             <h1 className="text-xl font-bold tracking-tight sm:text-2xl">{session.name}</h1>
@@ -81,9 +76,15 @@ export default async function SessionPage({
               {session.circuit ? <Badge variant="info">{session.circuit}</Badge> : null}
               {session.driver ? <Badge variant="default">{session.driver}</Badge> : null}
               {upcoming ? <Badge variant="info">Preparada · {upcoming}</Badge> : null}
-              {session.weather ? <Badge variant="muted">{WEATHER_LABELS[session.weather]}</Badge> : null}
-              {session.air_temp !== null ? <Badge variant="muted">{session.air_temp} °C aire</Badge> : null}
-              {session.track_temp !== null ? <Badge variant="muted">{session.track_temp} °C pista</Badge> : null}
+              {session.weather ? (
+                <Badge variant="muted">{WEATHER_LABELS[session.weather]}</Badge>
+              ) : null}
+              {session.air_temp !== null ? (
+                <Badge variant="muted">{session.air_temp} °C aire</Badge>
+              ) : null}
+              {session.track_temp !== null ? (
+                <Badge variant="muted">{session.track_temp} °C pista</Badge>
+              ) : null}
               {session.sectors_count > 0 ? (
                 <Badge variant="muted">{session.sectors_count} sectores</Badge>
               ) : null}
@@ -91,7 +92,11 @@ export default async function SessionPage({
           </div>
         </div>
         <div className="flex max-w-full flex-wrap items-center gap-2">
-          <ShareToggle sessionId={session.id} isPublic={session.is_public} slug={session.public_slug} />
+          <ShareToggle
+            sessionId={session.id}
+            isPublic={session.is_public}
+            slug={session.public_slug}
+          />
           <ExportButtons sessionId={session.id} />
         </div>
       </div>

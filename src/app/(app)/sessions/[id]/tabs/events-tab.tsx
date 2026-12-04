@@ -147,15 +147,15 @@ export function EventsTab({
           {events.length === 0 ? (
             <p className="px-5 py-12 text-center text-sm text-muted">Sin eventos registrados.</p>
           ) : (
-            <div className="max-h-[480px] overflow-y-auto">
+            <div className="relative lg:max-h-[480px] lg:overflow-y-auto">
               <table className="w-full text-sm">
-                <thead className="sticky top-0 bg-surface">
+                <thead className="bg-surface lg:sticky lg:top-0">
                   <tr className="text-left text-xs uppercase tracking-wider text-muted">
-                    <th className="px-3 py-2 font-medium">Tipo</th>
-                    <th className="px-3 py-2 font-medium">V#</th>
-                    <th className="px-3 py-2 font-medium">Tiempo</th>
-                    <th className="px-3 py-2 font-medium">Notas</th>
-                    <th className="px-3 py-2">
+                    <th className="px-2 py-2 font-medium sm:px-3">Tipo</th>
+                    <th className="px-2 py-2 font-medium sm:px-3">V#</th>
+                    <th className="px-2 py-2 font-medium sm:px-3">Tiempo</th>
+                    <th className="hidden px-3 py-2 font-medium sm:table-cell">Notas</th>
+                    <th className="px-1 py-2 sm:px-3">
                       <span className="sr-only">Acciones</span>
                     </th>
                   </tr>
@@ -163,20 +163,24 @@ export function EventsTab({
                 <tbody>
                   {events.map((ev) => (
                     <tr key={ev.id} className="border-t border-border/60 hover:bg-surface/60">
-                      <td className="px-3 py-2">
+                      <td className="px-2 py-2 sm:px-3">
                         <Badge variant={eventVariant(ev.event_type)}>
                           {pendingIds.has(ev.id) ? <Clock className="h-3 w-3" /> : null}
                           {EVENT_TYPE_LABELS[ev.event_type]}
                         </Badge>
+                        {/* En móvil la nota va aquí, debajo del tipo: no cabe una columna más. */}
+                        {ev.notes ? (
+                          <p className="mt-1 break-words text-xs text-muted sm:hidden">{ev.notes}</p>
+                        ) : null}
                       </td>
-                      <td className="px-3 py-2 tabular text-muted">{ev.lap_number ?? "-"}</td>
-                      <td className="px-3 py-2 tabular text-muted">{formatLapTime(ev.elapsed_ms)}</td>
-                      <td className="px-3 py-2 text-xs text-muted">{ev.notes || "-"}</td>
-                      <td className="px-3 py-2 text-right">
+                      <td className="px-2 py-2 tabular text-muted sm:px-3">{ev.lap_number ?? "-"}</td>
+                      <td className="px-2 py-2 tabular text-muted sm:px-3">{formatLapTime(ev.elapsed_ms)}</td>
+                      <td className="hidden px-3 py-2 text-xs text-muted sm:table-cell">{ev.notes || "-"}</td>
+                      <td className="px-1 py-1 text-right sm:px-3">
                         <button
                           type="button"
                           onClick={() => onDelete(ev)}
-                          className="rounded p-1 text-muted hover:bg-danger/10 hover:text-danger"
+                          className="grid h-7 w-7 place-items-center rounded text-muted hover:bg-danger/10 hover:text-danger pointer-coarse:h-10 pointer-coarse:w-10"
                           aria-label="Borrar evento"
                         >
                           <Trash2 className="h-3.5 w-3.5" />

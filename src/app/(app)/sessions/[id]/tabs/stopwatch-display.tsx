@@ -164,7 +164,7 @@ function ClassicClock({ running, title }: { running: boolean; title: string }) {
       <p className="text-xs uppercase tracking-widest text-muted">{title}</p>
       <p
         className={cn(
-          "text-6xl font-bold tracking-tight sm:text-7xl",
+          "text-5xl font-bold tracking-tight min-[400px]:text-6xl sm:text-7xl",
           running ? "text-accent" : "text-foreground",
         )}
       >

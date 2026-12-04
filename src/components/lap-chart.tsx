@@ -110,7 +110,8 @@ export function MultiLapChart({ series, height = 240 }: { series: Series[]; heig
     : [];
 
   return (
-    <div ref={containerRef}>
+    <div ref={containerRef} className="w-full [contain:inline-size]">
+      {/* contain: el ancho lo pone la página, no el dibujo (si no, una cuadrícula se ensancha a 720 px y la gráfica nunca encoge). */}
       <svg
         width={width}
         height={height}
@@ -124,13 +125,13 @@ export function MultiLapChart({ series, height = 240 }: { series: Series[]; heig
         {chart.yTicks.map((t, i) => (
           <g key={i}>
             <line x1={PADDING.left} x2={width - PADDING.right} y1={t.y} y2={t.y} stroke={GRID_COLOR} strokeWidth={0.6} />
-            <text x={PADDING.left - 6} y={t.y + 3} textAnchor="end" fontSize={10} fill={AXIS_COLOR} fontFamily="ui-monospace, monospace">
+            <text x={PADDING.left - 6} y={t.y + 3} textAnchor="end" fontSize={11} fill={AXIS_COLOR} fontFamily="ui-monospace, monospace">
               {formatLapTime(t.value)}
             </text>
           </g>
         ))}
         {generateLapTicks(chart.xMin, chart.xMax).map((n) => (
-          <text key={n} x={chart.sx(n)} y={height - 8} textAnchor="middle" fontSize={10} fill={AXIS_COLOR} fontFamily="ui-monospace, monospace">
+          <text key={n} x={chart.sx(n)} y={height - 8} textAnchor="middle" fontSize={11} fill={AXIS_COLOR} fontFamily="ui-monospace, monospace">
             {n}
           </text>
         ))}

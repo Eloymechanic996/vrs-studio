@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { Download, FileSpreadsheet } from "lucide-react";
 import { useToast } from "@/components/toast";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 
 export function ExportButtons({ sessionId }: { sessionId: string }) {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -40,11 +40,13 @@ export function ExportButtons({ sessionId }: { sessionId: string }) {
 
   return (
     <>
-      <a href={`/api/sessions/${sessionId}/export`}>
-        <Button variant="secondary">
-          <Download className="h-4 w-4" />
-          <span className="hidden sm:inline">Exportar Excel</span>
-        </Button>
+      <a
+        href={`/api/sessions/${sessionId}/export`}
+        aria-label="Exportar Excel"
+        className={buttonVariants({ variant: "secondary", size: "md" })}
+      >
+        <Download className="h-4 w-4" />
+        <span className="hidden sm:inline">Exportar Excel</span>
       </a>
       <Button
         variant="ghost"

@@ -5,7 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { MultiLapChart } from "@/components/lap-chart";
 import { StatCell } from "@/components/stat-cell";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { computeLapStats, consistencyLabel, formatDelta } from "@/lib/stats";
 import type { Lap, Session } from "@/lib/supabase/types";
@@ -44,10 +44,12 @@ export default async function ComparePage({
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center gap-3">
-        <Link href="/">
-          <Button variant="ghost" size="icon" aria-label="Volver">
-            <ArrowLeft className="h-4 w-4" />
-          </Button>
+        <Link
+          href="/"
+          aria-label="Volver"
+          className={cn(buttonVariants({ variant: "ghost", size: "icon" }), "shrink-0")}
+        >
+          <ArrowLeft className="h-4 w-4" />
         </Link>
         <div className="flex items-center gap-2">
           <GitCompare className="h-5 w-5 text-accent" />
@@ -97,7 +99,7 @@ function ComparisonResult({ a, b }: { a: SessionWithLaps; b: SessionWithLaps }) 
   const numbers = [...new Set([...lapsA.keys(), ...lapsB.keys()])].sort((x, y) => x - y);
 
   return (
-    <div className="grid gap-4">
+    <div className="grid gap-4 [&>*]:min-w-0">
       <div className="grid gap-3 md:grid-cols-2">
         <SessionCard label="A" session={a.session} stats={statsA} />
         <SessionCard label="B" session={b.session} stats={statsB} />
@@ -126,14 +128,14 @@ function ComparisonResult({ a, b }: { a: SessionWithLaps; b: SessionWithLaps }) 
           <CardTitle>Vuelta a vuelta</CardTitle>
         </CardHeader>
         <CardContent className="p-0">
-          <div className="max-h-[520px] overflow-y-auto">
+          <div className="relative lg:max-h-[520px] lg:overflow-y-auto">
             <table className="w-full text-sm">
-              <thead className="sticky top-0 bg-surface">
+              <thead className="bg-surface lg:sticky lg:top-0">
                 <tr className="text-left text-xs uppercase tracking-wider text-muted">
-                  <th className="px-3 py-2 font-medium">Vuelta</th>
-                  <th className="px-3 py-2 font-medium">A</th>
-                  <th className="px-3 py-2 font-medium">B</th>
-                  <th className="px-3 py-2 font-medium">B − A</th>
+                  <th className="px-2 py-2 font-medium sm:px-3">Vuelta</th>
+                  <th className="px-2 py-2 font-medium sm:px-3">A</th>
+                  <th className="px-2 py-2 font-medium sm:px-3">B</th>
+                  <th className="px-2 py-2 font-medium sm:px-3">B − A</th>
                 </tr>
               </thead>
               <tbody>
@@ -143,10 +145,14 @@ function ComparisonResult({ a, b }: { a: SessionWithLaps; b: SessionWithLaps }) 
                   const diff = lapA && lapB ? lapB.lap_time_ms - lapA.lap_time_ms : null;
                   return (
                     <tr key={n} className="border-t border-border/60 hover:bg-surface/60">
-                      <td className="px-3 py-2 tabular text-muted">{String(n).padStart(2, "0")}</td>
-                      <td className="px-3 py-2 tabular">{lapA ? formatLapTime(lapA.lap_time_ms) : "—"}</td>
-                      <td className="px-3 py-2 tabular">{lapB ? formatLapTime(lapB.lap_time_ms) : "—"}</td>
-                      <td className={cn("px-3 py-2 tabular text-xs", diffClass(diff))}>
+                      <td className="px-2 py-2 tabular text-muted sm:px-3">{String(n).padStart(2, "0")}</td>
+                      <td className="px-2 py-2 tabular sm:px-3">
+                        {lapA ? formatLapTime(lapA.lap_time_ms) : "—"}
+                      </td>
+                      <td className="px-2 py-2 tabular sm:px-3">
+                        {lapB ? formatLapTime(lapB.lap_time_ms) : "—"}
+                      </td>
+                      <td className={cn("px-2 py-2 tabular text-xs sm:px-3", diffClass(diff))}>
                         {diff === null ? "—" : formatDelta(diff)}
                       </td>
                     </tr>
@@ -172,9 +178,9 @@ function SessionCard({
 }) {
   const consistency = consistencyLabel(stats.cv);
   return (
-    <Card>
+    <Card className="min-w-0">
       <CardHeader>
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 items-center gap-2">
           <Badge variant="accent">{label}</Badge>
           <CardTitle className="truncate">{session.name}</CardTitle>
         </div>
@@ -185,10 +191,27 @@ function SessionCard({
         </div>
       </CardHeader>
       <CardContent className="grid grid-cols-2 gap-3 text-sm">
-        <StatCell label="Mejor" value={stats.bestMs !== null ? formatLapTime(stats.bestMs) : "—"} accent size="base" />
-        <StatCell label="Media (limpias)" value={stats.averageMs !== null ? formatLapTime(stats.averageMs) : "—"} size="base" />
-        <StatCell label="Desv. típica" value={stats.stddevMs !== null ? `±${(stats.stddevMs / 1000).toFixed(3)} s` : "—"} size="base" />
-        <StatCell label="Vueltas / limpias" value={`${stats.count} / ${stats.cleanCount}`} size="base" />
+        <StatCell
+          label="Mejor"
+          value={stats.bestMs !== null ? formatLapTime(stats.bestMs) : "—"}
+          accent
+          size="base"
+        />
+        <StatCell
+          label="Media (limpias)"
+          value={stats.averageMs !== null ? formatLapTime(stats.averageMs) : "—"}
+          size="base"
+        />
+        <StatCell
+          label="Desv. típica"
+          value={stats.stddevMs !== null ? `±${(stats.stddevMs / 1000).toFixed(3)} s` : "—"}
+          size="base"
+        />
+        <StatCell
+          label="Vueltas / limpias"
+          value={`${stats.count} / ${stats.cleanCount}`}
+          size="base"
+        />
         <div className="col-span-2 flex items-center gap-2 pt-1">
           <span className="text-xs uppercase text-muted">Consistencia</span>
           <Badge variant={consistency.tone}>{consistency.label}</Badge>
@@ -208,13 +231,24 @@ function StatsDiff({
   const bestDiff =
     statsA.bestMs !== null && statsB.bestMs !== null ? statsB.bestMs - statsA.bestMs : null;
   const meanDiff =
-    statsA.averageMs !== null && statsB.averageMs !== null ? statsB.averageMs - statsA.averageMs : null;
+    statsA.averageMs !== null && statsB.averageMs !== null
+      ? statsB.averageMs - statsA.averageMs
+      : null;
   const cvDiff = statsA.cv !== null && statsB.cv !== null ? statsB.cv - statsA.cv : null;
 
   const cell = (label: string, value: string, diff: number | null) => (
     <div>
       <p className="text-xs uppercase tracking-wider text-muted">{label}</p>
-      <p className={cn("tabular text-lg font-semibold", diff === null || diff === 0 ? "text-foreground" : diff < 0 ? "text-success" : "text-warning")}>
+      <p
+        className={cn(
+          "tabular text-lg font-semibold",
+          diff === null || diff === 0
+            ? "text-foreground"
+            : diff < 0
+              ? "text-success"
+              : "text-warning",
+        )}
+      >
         {value}
       </p>
     </div>
@@ -223,12 +257,22 @@ function StatsDiff({
   return (
     <Card>
       <CardHeader className="border-b-0 pb-2">
-        <CardTitle className="text-xs uppercase tracking-widest text-muted">Diferencia B − A</CardTitle>
+        <CardTitle className="text-xs uppercase tracking-widest text-muted">
+          Diferencia B − A
+        </CardTitle>
       </CardHeader>
       <CardContent className="grid grid-cols-2 gap-4 pt-0 sm:grid-cols-3">
         {cell("Mejor vuelta", formatDelta(bestDiff), bestDiff)}
-        {cell("Media (limpias)", formatDelta(meanDiff === null ? null : Math.round(meanDiff)), meanDiff)}
-        {cell("Consistencia (CV)", cvDiff === null ? "—" : `${(cvDiff * 100).toFixed(2)} %`, cvDiff)}
+        {cell(
+          "Media (limpias)",
+          formatDelta(meanDiff === null ? null : Math.round(meanDiff)),
+          meanDiff,
+        )}
+        {cell(
+          "Consistencia (CV)",
+          cvDiff === null ? "—" : `${(cvDiff * 100).toFixed(2)} %`,
+          cvDiff,
+        )}
       </CardContent>
     </Card>
   );

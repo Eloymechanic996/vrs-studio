@@ -17,6 +17,18 @@ function trackStateVariant(s: TrackState) {
   return "muted" as const;
 }
 
+const DOT_COLOR = {
+  success: "bg-success",
+  warning: "bg-warning",
+  danger: "bg-danger",
+  info: "bg-info",
+  muted: "bg-muted",
+} as const;
+
+// Botones de la fila: 40 px con el dedo, compactos con ratón.
+const ICON_BUTTON =
+  "inline-grid h-7 w-7 place-items-center rounded text-muted pointer-coarse:h-10 pointer-coarse:w-10";
+
 export function LapTable({
   laps,
   bestLapId,
@@ -46,13 +58,15 @@ export function LapTable({
 
   return (
     <table className="w-full text-sm">
-      <thead className="sticky top-0 z-10 bg-surface">
+      <thead className="bg-surface lg:sticky lg:top-0 lg:z-10">
         <tr className="text-left text-xs uppercase tracking-wider text-muted">
-          <th className="px-3 py-2 font-medium">#</th>
-          <th className="px-3 py-2 font-medium">Tiempo</th>
-          <th className="px-3 py-2 font-medium">Δ</th>
-          <th className="px-3 py-2 font-medium">Estado</th>
-          <th className="px-3 py-2">
+          <th className="px-2 py-2 font-medium sm:px-3">#</th>
+          <th className="px-2 py-2 font-medium sm:px-3">Tiempo</th>
+          <th className="px-2 py-2 font-medium sm:px-3">Δ</th>
+          <th className="px-1 py-2 font-medium sm:px-3">
+            <span className="sr-only sm:not-sr-only">Estado</span>
+          </th>
+          <th className="px-1 py-2 sm:px-3">
             <span className="sr-only">Acciones</span>
           </th>
         </tr>
@@ -69,13 +83,13 @@ export function LapTable({
           return (
             <Fragment key={lap.id}>
               <tr className="border-t border-border/60 hover:bg-surface/60">
-                <td className="px-3 py-2 tabular text-muted">
+                <td className="px-2 py-1 tabular text-muted sm:px-3">
                   <button
                     type="button"
                     disabled={!hasSectors}
                     aria-expanded={hasSectors ? expanded : undefined}
                     onClick={() => setExpandedId(expanded ? null : lap.id)}
-                    className={hasSectors ? "flex items-center gap-1 hover:text-foreground" : ""}
+                    className={hasSectors ? "flex min-h-10 min-w-10 items-center gap-1 hover:text-foreground pointer-fine:min-h-0 pointer-fine:min-w-0" : ""}
                   >
                     {hasSectors ? (
                       expanded ? (
@@ -87,19 +101,19 @@ export function LapTable({
                     {String(lap.lap_number).padStart(2, "0")}
                   </button>
                 </td>
-                <td className={cn("px-3 py-2 tabular font-medium", isBest && "text-accent")}>
+                <td className={cn("px-2 py-2 tabular font-medium sm:px-3", isBest && "text-accent")}>
                   {formatLapTime(lap.lap_time_ms)}
                 </td>
                 <td
                   className={cn(
-                    "px-3 py-2 tabular text-xs",
+                    "px-2 py-2 tabular text-xs sm:px-3",
                     isBest && "text-accent font-semibold",
                     !isBest && delta !== null && delta > 0 && "text-warning",
                   )}
                 >
                   {isBest ? "—" : formatDelta(delta)}
                 </td>
-                <td className="px-3 py-2">
+                <td className="px-1 py-2 sm:px-3">
                   {error ? (
                     <Badge variant="danger" title={error}>
                       Error
@@ -107,20 +121,31 @@ export function LapTable({
                   ) : pending ? (
                     <Badge variant="info" title="Guardada en el dispositivo, pendiente de enviar">
                       <Clock className="h-3 w-3" />
-                      Pendiente
+                      <span className="hidden sm:inline">Pendiente</span>
                     </Badge>
                   ) : (
-                    <Badge variant={trackStateVariant(lap.track_state)}>
-                      {TRACK_STATE_LABELS[lap.track_state]}
-                    </Badge>
+                    <>
+                      <span
+                        className={cn(
+                          "inline-block h-2.5 w-2.5 rounded-full sm:hidden",
+                          DOT_COLOR[trackStateVariant(lap.track_state)],
+                        )}
+                        title={TRACK_STATE_LABELS[lap.track_state]}
+                      >
+                        <span className="sr-only">{TRACK_STATE_LABELS[lap.track_state]}</span>
+                      </span>
+                      <Badge variant={trackStateVariant(lap.track_state)} className="hidden sm:inline-flex">
+                        {TRACK_STATE_LABELS[lap.track_state]}
+                      </Badge>
+                    </>
                   )}
                 </td>
-                <td className="whitespace-nowrap px-3 py-2 text-right">
+                <td className="whitespace-nowrap px-1 py-1 text-right sm:px-3">
                   {error ? (
                     <button
                       type="button"
                       onClick={() => retryOp(lap.id)}
-                      className="rounded p-1 text-muted hover:bg-surface-hover hover:text-foreground"
+                      className={cn(ICON_BUTTON, "hover:bg-surface-hover hover:text-foreground")}
                       aria-label="Reintentar envío"
                     >
                       <RefreshCw className="h-3.5 w-3.5" />
@@ -130,19 +155,19 @@ export function LapTable({
                     <button
                       type="button"
                       onClick={() => onEdit(lap)}
-                      className="rounded p-1 text-muted hover:bg-surface-hover hover:text-foreground"
+                      className={cn(ICON_BUTTON, "hover:bg-surface-hover hover:text-foreground")}
                       aria-label={`Editar vuelta ${lap.lap_number}`}
                     >
-                      <Pencil className="h-3.5 w-3.5" />
+                      <Pencil className="h-4 w-4" />
                     </button>
                   ) : null}
                   <button
                     type="button"
                     onClick={() => onDelete(lap)}
-                    className="rounded p-1 text-muted hover:bg-danger/10 hover:text-danger"
+                    className={cn(ICON_BUTTON, "hover:bg-danger/10 hover:text-danger", !pending && "hidden sm:inline-grid")}
                     aria-label={`Borrar vuelta ${lap.lap_number}`}
                   >
-                    <Trash2 className="h-3.5 w-3.5" />
+                    <Trash2 className="h-4 w-4" />
                   </button>
                 </td>
               </tr>

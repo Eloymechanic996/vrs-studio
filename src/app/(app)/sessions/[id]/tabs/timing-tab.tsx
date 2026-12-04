@@ -427,7 +427,7 @@ export function TimingTab({
                     // Suelta el foco para que el siguiente Espacio marque la vuelta.
                     e.currentTarget.blur();
                   }}
-                  className="h-9 w-auto py-1 pr-8 text-xs"
+                  className="h-9 w-auto py-1 pr-8 text-xs pointer-coarse:h-10"
                 >
                   {CLOCK_STYLES.map((c) => (
                     <option key={c.id} value={c.id}>
@@ -611,7 +611,7 @@ export function TimingTab({
                 Aún no hay vueltas registradas.
               </p>
             ) : (
-              <div className="max-h-[520px] overflow-y-auto">
+              <div className="relative lg:max-h-[520px] lg:overflow-y-auto">
                 <LapTable
                   laps={laps}
                   bestLapId={stats.bestId}
@@ -642,6 +642,10 @@ export function TimingTab({
           sectorsCount={sectorsCount}
           sectors={sectorsByLap.get(editingLap.id) ?? []}
           onClose={() => setEditingLap(null)}
+          onDelete={() => {
+            onDelete(editingLap);
+            setEditingLap(null);
+          }}
         />
       ) : null}
     </div>

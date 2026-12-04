@@ -72,7 +72,10 @@ export function SessionWorkspace({
     <div className="flex flex-col gap-4">
       <SessionSummary session={session} laps={lapData.laps} />
 
-      <div role="tablist" className="flex gap-1 overflow-x-auto rounded-lg border border-border bg-surface/40 p-1">
+      <div
+        role="tablist"
+        className="grid grid-cols-5 gap-1 rounded-lg border border-border bg-surface/40 p-1 sm:flex"
+      >
         {TABS.map((t) => {
           const Icon = t.icon;
           const active = tab === t.id;
@@ -83,7 +86,7 @@ export function SessionWorkspace({
               aria-selected={active}
               onClick={() => setTab(t.id)}
               className={cn(
-                "flex flex-1 min-w-fit items-center justify-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition-colors",
+                "flex min-h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-md px-1 py-1.5 text-[11px] font-medium leading-tight transition-colors sm:min-h-10 sm:flex-1 sm:flex-row sm:gap-2 sm:px-4 sm:py-2 sm:text-sm",
                 active
                   ? "bg-accent text-on-accent"
                   : "text-muted hover:text-foreground hover:bg-surface",

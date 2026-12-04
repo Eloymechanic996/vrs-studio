@@ -240,7 +240,7 @@ export function ManualEntry({
                 ) : null}
 
                 {errorCount ? (
-                  <ul className="max-h-32 space-y-1 overflow-y-auto rounded-md border border-danger/30 bg-danger/5 p-2 text-xs">
+                  <ul className="relative max-h-32 space-y-1 overflow-y-auto rounded-md border border-danger/30 bg-danger/5 p-2 text-xs">
                     {parsed.errors.slice(0, 20).map((e) => (
                       <li key={e.line} className="break-words">
                         <span className="font-semibold text-danger">Línea {e.line}:</span>{" "}

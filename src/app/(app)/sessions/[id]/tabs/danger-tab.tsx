@@ -5,7 +5,7 @@ import Link from "next/link";
 import { CopyPlus, Pencil, Trash2 } from "lucide-react";
 import { deleteSession, duplicateSession } from "@/app/(app)/actions";
 import { useToast } from "@/components/toast";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { Session } from "@/lib/supabase/types";
 
@@ -25,7 +25,8 @@ export function DangerTab({ session }: { session: Session }) {
   }
 
   function onDelete() {
-    if (!confirm(`¿Borrar la sesión "${session.name}"? Se eliminarán vueltas, eventos y setup.`)) return;
+    if (!confirm(`¿Borrar la sesión "${session.name}"? Se eliminarán vueltas, eventos y setup.`))
+      return;
     run(() => deleteSession(session.id));
   }
 
@@ -37,17 +38,22 @@ export function DangerTab({ session }: { session: Session }) {
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
           <p className="text-sm text-muted">
-            Corrige los datos generales o empieza una sesión nueva con los mismos datos y setup,
-            sin vueltas.
+            Corrige los datos generales o empieza una sesión nueva con los mismos datos y setup, sin
+            vueltas.
           </p>
           <div className="flex flex-wrap gap-2">
-            <Link href={`/sessions/${session.id}/edit`}>
-              <Button variant="secondary">
-                <Pencil className="h-4 w-4" />
-                Editar datos
-              </Button>
+            <Link
+              href={`/sessions/${session.id}/edit`}
+              className={buttonVariants({ variant: "secondary", size: "md" })}
+            >
+              <Pencil className="h-4 w-4" />
+              Editar datos
             </Link>
-            <Button variant="secondary" disabled={pending} onClick={() => run(() => duplicateSession(session.id))}>
+            <Button
+              variant="secondary"
+              disabled={pending}
+              onClick={() => run(() => duplicateSession(session.id))}
+            >
               <CopyPlus className="h-4 w-4" />
               Duplicar sesión
             </Button>

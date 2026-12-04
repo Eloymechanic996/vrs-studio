@@ -6,7 +6,7 @@ import { Download, KeyRound, Mail, Palette, Timer, Trash2, UserRound, Wrench } f
 import { changeEmail, changePassword, deleteAccount } from "@/app/(app)/actions";
 import { useSettings } from "@/components/settings-provider";
 import { useToast } from "@/components/toast";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, Input, Select } from "@/components/ui/input";
 import { Notice } from "@/components/ui/notice";
@@ -61,7 +61,7 @@ function Toggle({
   onChange: (value: boolean) => void;
 }) {
   return (
-    <label className="flex cursor-pointer items-start gap-3">
+    <label className="flex min-h-11 cursor-pointer items-start gap-3 py-1">
       <input
         type="checkbox"
         checked={checked}
@@ -339,7 +339,7 @@ export function SettingsPanel({
         {notice ? <Notice tone="info">{notice}</Notice> : null}
         <Link
           href="/profile"
-          className="inline-flex items-center gap-1 self-start text-sm text-accent hover:underline"
+          className="inline-flex min-h-10 items-center gap-1 self-start text-sm text-accent hover:underline pointer-fine:min-h-0"
         >
           Editar perfil de piloto y foto
         </Link>
@@ -421,12 +421,10 @@ export function SettingsPanel({
           <p className="mb-2 text-sm text-muted">
             Descarga una copia de todas tus sesiones, vueltas, eventos y setups.
           </p>
-          <a href="/api/account/export">
-            <Button type="button" variant="secondary">
+          <a href="/api/account/export" className={buttonVariants({ variant: "secondary", size: "md" })}>
               <Download className="h-4 w-4" />
               Descargar mis datos
-            </Button>
-          </a>
+            </a>
         </div>
       </Section>
 
