@@ -9,6 +9,7 @@ import {
   reset,
   start,
   totalElapsed,
+  undoLapMark,
 } from "./stopwatch";
 
 describe("cronómetro", () => {
@@ -100,5 +101,40 @@ describe("cronómetro", () => {
     const r = applyManualLap(running, 90000, 0, 60000);
     expect(r.state).toBe(running);
     expect(r.totalMs).toBe(90000);
+  });
+});
+
+describe("deshacer la última vuelta", () => {
+  it("la vuelta en curso vuelve a empezar donde empezaba la anulada", () => {
+    let s = start(createStopwatch(0), 0);
+    const first = markLap(s, 60000, 5000);
+    if (first.kind !== "lap") throw new Error("debía ser vuelta");
+    s = first.state;
+    const before = s;
+    const extra = markLap(s, 70000, 5000); // toque de más a los 10 s
+    if (extra.kind !== "lap") throw new Error("debía ser vuelta");
+    const undone = undoLapMark(extra.state, before, extra.lap.totalMs);
+    expect(undone).not.toBeNull();
+    expect(lapElapsed(undone!, 125000)).toBe(65000);
+    expect(undone!.runningSince).toBe(0);
+  });
+  it("con sectores recupera los sectores ya marcados", () => {
+    let s = start(createStopwatch(0), 0);
+    s = (markSector(s, 20000, 3, 1000) as { state: typeof s }).state;
+    s = (markSector(s, 40000, 3, 1000) as { state: typeof s }).state;
+    const before = s;
+    const r = markSector(s, 60000, 3, 1000);
+    if (r.kind !== "lap") throw new Error("debía cerrar la vuelta");
+    const undone = undoLapMark(r.state, before, r.lap.totalMs)!;
+    expect(undone.pendingSectors).toEqual([20000, 20000]);
+    expect(undone.sectorMark).toBe(40000);
+  });
+  it("si ya se marcó otra cosa después, no deshace", () => {
+    const s = start(createStopwatch(0), 0);
+    const before = s;
+    const r = markLap(s, 60000, 5000);
+    if (r.kind !== "lap") throw new Error("debía ser vuelta");
+    const next = markLap(r.state, 120000, 5000);
+    expect(undoLapMark(next.state, before, r.lap.totalMs)).toBeNull();
   });
 });

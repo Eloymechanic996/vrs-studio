@@ -1,17 +1,22 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Fuel, LogOut, Wrench, X } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Copy, Fuel, LogOut, Target, Wrench, X } from "lucide-react";
+import { setTargetPressure } from "@/app/(app)/actions";
 import { useToast } from "@/components/toast";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Textarea } from "@/components/ui/input";
 import { Notice } from "@/components/ui/notice";
 import { Segmented } from "@/components/ui/segmented";
 import { enqueuePit } from "@/lib/outbox";
+import { newId } from "@/lib/utils";
 import { Readings } from "./pit-readings";
 import { PitClock, type PitClockProps } from "./pit-clock";
 import {
   balanceReading,
+  convertPressure,
+  targetReading,
   wheelReading,
   COMMENTS_MAX,
   DAMAGE_NOTES_MAX,
@@ -28,6 +33,7 @@ import {
   WHEEL_SHORT,
   WHEELS,
   type PitStopData,
+  type PressureTarget,
   type PressureUnit,
   type Tyres,
   type Wheel,
@@ -107,6 +113,8 @@ export function PitStopDialog({
   onClose,
   onPitOut,
   clock,
+  target = null,
+  previous = null,
 }: {
   sessionId: string;
   eventId: string;
@@ -117,8 +125,13 @@ export function PitStopDialog({
   onPitOut?: () => void;
   /** Cronómetro a mano dentro de la ficha (cuando se abre desde Tiempos). */
   clock?: PitClockProps;
+  /** Presión objetivo en caliente de la sesión. */
+  target?: PressureTarget | null;
+  /** Parada anterior con presiones, para copiarlas. */
+  previous?: PitStopData | null;
 }) {
   const toast = useToast();
+  const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
   // Lo guardado (o vacío) y, si quedó algo sin guardar la otra vez, el borrador.
   const [base] = useState(() => fromData(initial, readUnit()));
@@ -132,6 +145,32 @@ export function PitStopDialog({
   const [fuel, setFuel] = useState(start.fuel);
   const [tyresChanged, setTyresChanged] = useState(start.tyresChanged);
   const [error, setError] = useState<string | null>(null);
+  // El objetivo va en su propia unidad; si aún no hay, en la de la ficha.
+  const [initialTargetText] = useState(() => numberToField(target?.value));
+  const [targetText, setTargetText] = useState(initialTargetText);
+  const targetUnit: PressureUnit = target?.unit ?? unit;
+  const parsedTarget = parseDecimal(targetText);
+  const liveTarget: PressureTarget | null =
+    typeof parsedTarget === "number" && parsedTarget > 0
+      ? { value: parsedTarget, unit: targetUnit }
+      : null;
+  const previousHasPressures =
+    previous !== null && WHEELS.some((w) => previous.tyres[w]?.p !== undefined);
+
+  /** Las presiones de la parada anterior, pasadas a la unidad de esta ficha. */
+  function copyPrevious() {
+    if (!previous) return;
+    setTyres((t) => {
+      const next = { ...t };
+      for (const w of WHEELS) {
+        const p = previous.tyres[w]?.p;
+        if (p === undefined) continue;
+        const v = convertPressure(p, previous.pressureUnit, unit);
+        next[w] = { ...t[w], p: numberToField(Math.round(v * (unit === "bar" ? 100 : 10)) / (unit === "bar" ? 100 : 10)) };
+      }
+      return next;
+    });
+  }
 
   const current: Draft = { comments, tyres, unit, damage, damageNotes, fuel, tyresChanged };
   const snapshot = JSON.stringify(current);
@@ -243,6 +282,25 @@ export function PitStopDialog({
       setError(data);
       return;
     }
+    const targetChanged = targetText.trim() !== initialTargetText;
+    if (targetChanged) {
+      const max = targetUnit === "bar" ? 10 : 100;
+      if (parsedTarget === "invalid" || (parsedTarget !== null && (parsedTarget <= 0 || parsedTarget > max))) {
+        setError(`Revisa la presión objetivo: entre 0 y ${max} ${targetUnit}.`);
+        return;
+      }
+      // El objetivo es de la sesión: se guarda aparte y no frena la ficha.
+      void setTargetPressure(sessionId, parsedTarget, targetUnit)
+        .catch(() => null)
+        .then((r) => {
+          if (r?.ok) router.refresh();
+          else
+            toast({
+              message: r?.error ?? "Sin conexión: la presión objetivo no se ha guardado.",
+              tone: "error",
+            });
+        });
+    }
     try {
       localStorage.setItem(UNIT_KEY, unit);
     } catch {
@@ -250,7 +308,7 @@ export function PitStopDialog({
     }
     enqueuePit({
       kind: "pit",
-      id: crypto.randomUUID(),
+      id: newId(),
       sessionId,
       createdAt: new Date().toISOString(),
       ...data,
@@ -365,6 +423,30 @@ export function PitStopDialog({
                 />
               </div>
             </div>
+            <div className="flex flex-wrap items-end gap-2">
+              <label className="grid gap-1">
+                <span className="flex items-center gap-1 text-[10px] font-medium uppercase tracking-wide text-muted">
+                  <Target className="h-3 w-3" /> Objetivo en caliente
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <Input
+                    inputMode="decimal"
+                    autoComplete="off"
+                    aria-label={`Presión objetivo en caliente (${targetUnit})`}
+                    value={targetText}
+                    onChange={(e) => setTargetText(e.target.value)}
+                    placeholder="—"
+                    className="h-10 w-20 px-1 text-center tabular"
+                  />
+                  <span className="text-xs text-muted">{targetUnit}</span>
+                </span>
+              </label>
+              {previousHasPressures ? (
+                <Button type="button" variant="outline" size="sm" className="h-10" onClick={copyPrevious}>
+                  <Copy className="h-4 w-4" /> Copiar presiones de la parada anterior
+                </Button>
+              ) : null}
+            </div>
             {/* Como se ven las ruedas desde arriba: delante arriba, izquierda a la izquierda. */}
             <div className="grid gap-2 min-[520px]:grid-cols-2">
               {WHEELS.map((w) => (
@@ -382,7 +464,13 @@ export function PitStopDialog({
                     {numberInput(w, "p", `Presión`, unit)}
                   </div>
                   {/* Se lee en directo mientras se apuntan las temperaturas. */}
-                  <Readings items={wheelReading(live[w])} className="mt-1.5" />
+                  <Readings
+                    items={[
+                      ...wheelReading(live[w]),
+                      ...[targetReading(live[w]?.p, unit, liveTarget)].filter((r) => r !== null),
+                    ]}
+                    className="mt-1.5"
+                  />
                 </fieldset>
               ))}
             </div>

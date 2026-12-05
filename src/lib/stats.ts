@@ -72,7 +72,9 @@ export function computeLapStats(laps: Lap[]): LapStats {
   if (clean.length === 0) return base;
 
   const { mean, stddev } = meanAndDeviation(clean.map((l) => l.lap_time_ms));
-  return { ...base, averageMs: mean, stddevMs: stddev, cv: mean > 0 ? stddev / mean : null };
+  // Con una o dos vueltas no hay consistencia que medir (salía "Excelente").
+  const cv = clean.length >= MIN_LAPS_FOR_CONSISTENCY && mean > 0 ? stddev / mean : null;
+  return { ...base, averageMs: mean, stddevMs: stddev, cv };
 }
 
 /** Diferencia con una vuelta de referencia, en milisegundos con signo. */
@@ -92,6 +94,9 @@ export function formatDelta(deltaMs: number | null): string {
 }
 
 /** Etiqueta de consistencia según el coeficiente de variación (umbrales de karting). */
+/** Vueltas limpias necesarias para hablar de consistencia. */
+export const MIN_LAPS_FOR_CONSISTENCY = 3;
+
 export function consistencyLabel(cv: number | null): {
   label: string;
   tone: "success" | "info" | "warning" | "danger" | "muted";

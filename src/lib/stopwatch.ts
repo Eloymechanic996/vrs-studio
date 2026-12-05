@@ -24,7 +24,10 @@ export function createStopwatch(baseTotalMs = 0): StopwatchState {
 }
 
 export function totalElapsed(s: StopwatchState, now: number): number {
-  return s.accumulated + (s.runningSince === null ? 0 : Math.max(0, now - s.runningSince));
+  return (
+    s.accumulated +
+    (s.runningSince === null ? 0 : Math.max(0, now - s.runningSince))
+  );
 }
 
 export function lapElapsed(s: StopwatchState, now: number): number {
@@ -58,7 +61,9 @@ export function reset(
   maxLapMs = Number.POSITIVE_INFINITY,
 ): StopwatchState {
   const inProgress = Math.min(Math.max(0, lapElapsed(s, now)), maxLapMs);
-  return createStopwatch(Math.round(Math.max(lastTotalMs, s.lapMark + inProgress)));
+  return createStopwatch(
+    Math.round(Math.max(lastTotalMs, s.lapMark + inProgress)),
+  );
 }
 
 export interface CompletedLap {
@@ -72,7 +77,11 @@ export type MarkResult =
   | { kind: "sector"; state: StopwatchState }
   | { kind: "lap"; state: StopwatchState; lap: CompletedLap };
 
-export function markLap(s: StopwatchState, now: number, minLapMs: number): MarkResult {
+export function markLap(
+  s: StopwatchState,
+  now: number,
+  minLapMs: number,
+): MarkResult {
   const lapMs = Math.round(lapElapsed(s, now));
   if (lapMs <= 0 || lapMs < minLapMs) return { kind: "ignored", state: s };
   const total = totalElapsed(s, now);
@@ -90,18 +99,51 @@ export function markSector(
   minSectorMs: number,
 ): MarkResult {
   const sectorMs = Math.round(sectorElapsed(s, now));
-  if (sectorMs <= 0 || sectorMs < minSectorMs) return { kind: "ignored", state: s };
+  if (sectorMs <= 0 || sectorMs < minSectorMs)
+    return { kind: "ignored", state: s };
   const total = totalElapsed(s, now);
   const sectors = [...s.pendingSectors, sectorMs];
 
   if (sectors.length < sectorsCount) {
-    return { kind: "sector", state: { ...s, sectorMark: total, pendingSectors: sectors } };
+    return {
+      kind: "sector",
+      state: { ...s, sectorMark: total, pendingSectors: sectors },
+    };
   }
 
   return {
     kind: "lap",
     state: { ...s, lapMark: total, sectorMark: total, pendingSectors: [] },
-    lap: { lapMs: sectors.reduce((a, b) => a + b, 0), totalMs: Math.round(total), sectors },
+    lap: {
+      lapMs: sectors.reduce((a, b) => a + b, 0),
+      totalMs: Math.round(total),
+      sectors,
+    },
+  };
+}
+
+/**
+ * Deshace la última vuelta marcada (un toque de más): la vuelta en curso vuelve a
+ * empezar donde empezaba la anulada, sin parar ni tocar el tiempo total.
+ * `before` es el estado justo antes de marcar y `lapTotalMs` el total de la vuelta
+ * anulada. Si después ya se marcó otra vuelta o un sector, o se puso a cero, no
+ * se puede deshacer así (null) y hay que borrarla desde la tabla.
+ */
+export function undoLapMark(
+  s: StopwatchState,
+  before: StopwatchState,
+  lapTotalMs: number,
+): StopwatchState | null {
+  const untouched =
+    Math.round(s.lapMark) === lapTotalMs &&
+    Math.round(s.sectorMark) === lapTotalMs &&
+    s.pendingSectors.length === 0;
+  if (!untouched) return null;
+  return {
+    ...s,
+    lapMark: before.lapMark,
+    sectorMark: before.sectorMark,
+    pendingSectors: before.pendingSectors,
   };
 }
 
@@ -131,7 +173,10 @@ export function applyManualLap(
         totalMs: Math.round(mark),
       };
     }
-    return { state: s, totalMs: Math.max(Math.round(totalElapsed(s, now)), lastTotalMs + lapMs) };
+    return {
+      state: s,
+      totalMs: Math.max(Math.round(totalElapsed(s, now)), lastTotalMs + lapMs),
+    };
   }
   const totalMs = Math.max(s.accumulated, lastTotalMs) + lapMs;
   return { state: createStopwatch(totalMs), totalMs };

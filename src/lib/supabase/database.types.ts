@@ -237,6 +237,8 @@ export type Database = {
           notes: string | null
           public_slug: string | null
           sectors_count: number
+          target_pressure: number | null
+          target_pressure_unit: string | null
           session_type: Database["public"]["Enums"]["session_type"]
           team: string | null
           track_temp: number | null
@@ -262,6 +264,8 @@ export type Database = {
           notes?: string | null
           public_slug?: string | null
           sectors_count?: number
+          target_pressure?: number | null
+          target_pressure_unit?: string | null
           session_type?: Database["public"]["Enums"]["session_type"]
           team?: string | null
           track_temp?: number | null
@@ -287,6 +291,8 @@ export type Database = {
           notes?: string | null
           public_slug?: string | null
           sectors_count?: number
+          target_pressure?: number | null
+          target_pressure_unit?: string | null
           session_type?: Database["public"]["Enums"]["session_type"]
           team?: string | null
           track_temp?: number | null

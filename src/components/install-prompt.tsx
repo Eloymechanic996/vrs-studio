@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 import { Download, Share, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -47,6 +48,9 @@ export function InstallPrompt() {
     useState<BeforeInstallPromptEvent | null>(null);
   const [showIosHint, setShowIosHint] = useState(false);
   const [visible, setVisible] = useState(false);
+  // En el login taparía el pie y en el enlace público lo abre gente que no usa la app.
+  const pathname = usePathname();
+  const hiddenHere = pathname === "/login" || pathname.startsWith("/s/");
 
   useEffect(() => {
     if (isStandalone() || dismissedRecently()) return;
@@ -105,7 +109,7 @@ export function InstallPrompt() {
     setDeferredPrompt(null);
   }
 
-  if (!visible) return null;
+  if (!visible || hiddenHere) return null;
 
   return (
     <div

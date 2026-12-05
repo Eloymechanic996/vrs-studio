@@ -10,6 +10,7 @@ import {
 import { useRouter } from "next/navigation";
 import {
   CircleParking,
+  Lock,
   Maximize2,
   Minimize2,
   Pause,
@@ -31,9 +32,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, Input, Select } from "@/components/ui/input";
 import type { Stopwatch } from "@/hooks/use-stopwatch";
-import { useUndoableDelete } from "@/hooks/use-undoable-delete";
 import { TRACK_STATE_LABELS, TRACK_STATES } from "@/lib/labels";
-import { enqueue, enqueueMany, removeOp, type OutboxOp } from "@/lib/outbox";
+import { enqueue, enqueueMany, withdrawOp, type OutboxOp } from "@/lib/outbox";
 import {
   bestSectorTimes,
   computeLapStats,
@@ -48,16 +48,19 @@ import {
   pause,
   totalElapsed,
   lapElapsed,
+  undoLapMark,
   type MarkResult,
+  type StopwatchState,
 } from "@/lib/stopwatch";
 import type {
   EventType,
   Lap,
+  LapEvent,
   LapSector,
   Session,
   TrackState,
 } from "@/lib/supabase/types";
-import { formatLapTime, MAX_LAP_MS } from "@/lib/utils";
+import { formatLapTime, MAX_LAP_MS, newId } from "@/lib/utils";
 import { EditLapDialog } from "./edit-lap-dialog";
 import { LapTable } from "./lap-table";
 import { Segmented } from "@/components/ui/segmented";
@@ -73,7 +76,8 @@ import {
 } from "@/lib/clock-style";
 import { StartLights } from "./start-lights";
 import { PitStopDialog } from "./pit-stop-dialog";
-import type { PitStopData } from "@/lib/pit-stops";
+import { HoldToUnlock } from "./hold-to-unlock";
+import { previousWithPressures, targetFromSession, type PitStopData } from "@/lib/pit-stops";
 
 const QUICK_EVENTS: {
   type: EventType;
@@ -140,6 +144,8 @@ export function TimingTab({
   stopwatch,
   active,
   pitStops,
+  events,
+  removeLap,
 }: {
   session: Session;
   laps: Lap[];
@@ -149,6 +155,9 @@ export function TimingTab({
   stopwatch: Stopwatch;
   active: boolean;
   pitStops: Map<string, PitStopData>;
+  events: LapEvent[];
+  /** Borrar con Deshacer (lo lleva la sesión, para que el resumen y Stints cuadren). */
+  removeLap: (id: string, message: string) => void;
 }) {
   const router = useRouter();
   const toast = useToast();
@@ -158,7 +167,26 @@ export function TimingTab({
   const sectorsCount = session.sectors_count ?? 0;
   const useSectors = sectorsCount > 0;
 
-  const [trackState, setTrackState] = useState<TrackState>("Green Flag");
+  const [trackState, setTrackStateRaw] = useState<TrackState>("Green Flag");
+  // El estado de pista se recuerda por sesión: al recargar en boxes no vuelve a Bandera verde.
+  const trackStateKey = `vrs:track-state:${session.id}`;
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(trackStateKey);
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage solo existe en el navegador
+      if (saved && (TRACK_STATES as readonly string[]).includes(saved)) setTrackStateRaw(saved as TrackState);
+    } catch {
+      // Sin almacenamiento empieza en Bandera verde, como siempre.
+    }
+  }, [trackStateKey]);
+  function setTrackState(next: TrackState) {
+    setTrackStateRaw(next);
+    try {
+      localStorage.setItem(trackStateKey, next);
+    } catch {
+      // Recordarlo es solo una comodidad.
+    }
+  }
   const [note, setNote] = useState("");
   const storedMode = useSyncExternalStore(
     subscribeMode,
@@ -178,10 +206,19 @@ export function TimingTab({
    * "Vista completa" la quita hasta que se vuelve a poner el móvil en vertical.
    */
   const [compactOff, setCompactOff] = useState(false);
+  /**
+   * Candado de la vista compacta: solo queda Vuelta para que un roce (lluvia,
+   * guantes, el bolsillo) no pause ni marque eventos. Se quita manteniendo pulsado.
+   */
+  const [locked, setLocked] = useState(false);
   useEffect(() => {
     const portrait = window.matchMedia("(orientation: portrait)");
     const onChange = () => {
-      if (portrait.matches) setCompactOff(false);
+      if (portrait.matches) {
+        setCompactOff(false);
+        // En vertical no se ve el candado: no puede quedar nada bloqueado.
+        setLocked(false);
+      }
     };
     portrait.addEventListener("change", onChange);
     return () => portrait.removeEventListener("change", onChange);
@@ -196,31 +233,15 @@ export function TimingTab({
     atMs: number;
   } | null>(null);
 
-  const { hidden, remove } = useUndoableDelete(async (lapId) => {
-    const result = await deleteLap(session.id, lapId).catch(() => null);
-    if (!result?.ok) {
-      toast({
-        message: result?.error ?? "Sin conexión: no se pudo borrar la vuelta.",
-        tone: "error",
-      });
-    }
-    router.refresh();
-  });
-
-  const laps = useMemo(
-    () => allLaps.filter((l) => !hidden.has(l.id)),
-    [allLaps, hidden],
-  );
+  // Las vueltas llegan ya sin las que se están borrando (con Deshacer): ver session-workspace.
+  const laps = allLaps;
   const lastLap = laps[laps.length - 1];
 
-  function saveLap(
-    lapMs: number,
-    totalMs: number,
-    lapSectors: number[] | null,
-  ) {
+  function saveLap(lapMs: number, totalMs: number, lapSectors: number[] | null): string {
+    const id = newId();
     enqueue({
       kind: "lap",
-      id: crypto.randomUUID(),
+      id,
       sessionId: session.id,
       createdAt: new Date().toISOString(),
       lapTimeMs: lapMs,
@@ -230,6 +251,34 @@ export function TimingTab({
       sectors: lapSectors,
     });
     setNote("");
+    return id;
+  }
+
+  /** "Deshacer" del aviso de vuelta: anula un toque de más sin parar el cronómetro. */
+  function undoLap(lapId: string, lapTotalMs: number, before: StopwatchState, lapNote: string) {
+    const next = undoLapMark(current(), before, lapTotalMs);
+    if (!next) {
+      toast({
+        message: "Ya has marcado algo después. Borra esa vuelta desde la tabla.",
+        tone: "error",
+      });
+      return;
+    }
+    commit(next);
+    if (lapNote) setNote((n) => n || lapNote);
+    void withdrawOp(lapId, async () => {
+      const result = await deleteLap(session.id, lapId).catch(() => null);
+      return result?.ok === true;
+    }).then((ok) => {
+      if (!ok) {
+        toast({
+          message:
+            "Sin conexión: la vuelta se ha quitado del cronómetro, pero bórrala de la tabla al recuperar cobertura.",
+          tone: "error",
+        });
+      }
+      router.refresh();
+    });
   }
 
   function buzz() {
@@ -239,6 +288,7 @@ export function TimingTab({
   function mark() {
     const now = Date.now();
     const minLapMs = settings.minLapSeconds * 1000;
+    const before = current();
     const result: MarkResult = useSectors
       ? markSector(current(), now, sectorsCount, minLapMs / sectorsCount)
       : markLap(current(), now, minLapMs);
@@ -261,7 +311,15 @@ export function TimingTab({
     commit(result.state);
     buzz();
     if (result.kind === "lap") {
-      saveLap(result.lap.lapMs, result.lap.totalMs, result.lap.sectors);
+      const lapNote = note.trim();
+      const { lapMs, totalMs } = result.lap;
+      const id = saveLap(lapMs, totalMs, result.lap.sectors);
+      toast({
+        message: `Vuelta ${(lastLap?.lap_number ?? 0) + 1} · ${formatLapTime(lapMs)}`,
+        tone: "success",
+        duration: 5000,
+        action: { label: "Deshacer", onClick: () => undoLap(id, totalMs, before, lapNote) },
+      });
     }
   }
 
@@ -363,7 +421,7 @@ export function TimingTab({
       lastTotal = totalMs;
       ops.push({
         kind: "lap",
-        id: crypto.randomUUID(),
+        id: newId(),
         sessionId: session.id,
         createdAt: new Date().toISOString(),
         lapTimeMs: ms,
@@ -404,7 +462,7 @@ export function TimingTab({
       s = start(s, now);
       commit(s);
     }
-    const eventId = crypto.randomUUID();
+    const eventId = newId();
     const lapNumber = (lastLap?.lap_number ?? 0) + 1;
     const elapsedMs = Math.round(totalElapsed(s, now));
     enqueue({
@@ -415,9 +473,9 @@ export function TimingTab({
       eventType: type,
       lapNumber,
       elapsedMs,
-      notes: note.trim() || null,
+      // La nota es de la próxima vuelta: el evento no se la queda.
+      notes: null,
     });
-    setNote("");
     setTrackState(nextState);
     buzz();
     // La ficha de boxes que se abre ya confirma el Pit In: sin aviso encima.
@@ -428,10 +486,17 @@ export function TimingTab({
 
   function onDelete(lap: Lap) {
     if (pendingIds.has(lap.id)) {
-      removeOp(lap.id);
+      // Si justo está saliendo hacia el servidor, se espera y se borra también allí.
+      void withdrawOp(lap.id, async () => {
+        const result = await deleteLap(session.id, lap.id).catch(() => null);
+        return result?.ok === true;
+      }).then((ok) => {
+        if (!ok) toast({ message: "Sin conexión: no se pudo borrar la vuelta.", tone: "error" });
+        router.refresh();
+      });
       return;
     }
-    remove(lap.id, `Vuelta ${lap.lap_number} borrada`);
+    removeLap(lap.id, `Vuelta ${lap.lap_number} borrada`);
   }
 
   const stats = computeLapStats(laps);
@@ -441,8 +506,11 @@ export function TimingTab({
     [laps],
   );
   const visibleSectors = useMemo(
-    () => sectors.filter((s) => !hidden.has(s.lap_id)),
-    [sectors, hidden],
+    () => {
+      const ids = new Set(laps.map((l) => l.id));
+      return sectors.filter((s) => ids.has(s.lap_id));
+    },
+    [sectors, laps],
   );
   const bestSectors = useSectors
     ? bestSectorTimes(visibleSectors, sectorsCount)
@@ -559,6 +627,10 @@ export function TimingTab({
               <div className="flex w-full flex-col items-center gap-5 compact:h-full compact:gap-2">
                 {/* Solo en la vista compacta: estado de pista y salir a la vista completa. */}
                 <div className="hidden w-full gap-2 compact:flex">
+                  {locked ? (
+                    <HoldToUnlock onUnlock={() => setLocked(false)} />
+                  ) : (
+                    <>
                   <Select
                     aria-label="Estado de pista"
                     value={trackState}
@@ -582,11 +654,24 @@ export function TimingTab({
                   >
                     <Minimize2 className="h-4 w-4" /> Vista completa
                   </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-10 w-10 shrink-0 px-0"
+                    aria-label="Bloquear la pantalla (solo queda Vuelta)"
+                    title="Bloquear: solo queda Vuelta"
+                    onClick={() => setLocked(true)}
+                  >
+                    <Lock className="h-4 w-4" />
+                  </Button>
+                    </>
+                  )}
                 </div>
 
                 <div className="flex w-full max-w-md flex-wrap gap-2 compact:max-w-none compact:flex-1 compact:flex-nowrap">
                   <Button
                     onClick={toggleRun}
+                    disabled={locked}
                     size="xl"
                     variant={running ? "danger" : "success"}
                     className="flex-1 min-w-[140px] compact:h-auto compact:min-h-20 compact:min-w-0 compact:px-3"
@@ -612,6 +697,7 @@ export function TimingTab({
                   </Button>
                   <Button
                     onClick={resetTimer}
+                    disabled={locked}
                     size="xl"
                     variant="outline"
                     aria-label="Poner a cero"
@@ -630,6 +716,7 @@ export function TimingTab({
                         variant="secondary"
                         size="sm"
                         className="h-12 flex-col gap-0.5 px-1"
+                        disabled={locked}
                         onClick={() => quickEvent(q.type, q.next)}
                       >
                         <Icon className="h-4 w-4" />
@@ -773,6 +860,8 @@ export function TimingTab({
           eventId={pitStop.eventId}
           lapNumber={pitStop.lapNumber}
           initial={pitStops.get(pitStop.eventId) ?? null}
+          target={targetFromSession(session)}
+          previous={previousWithPressures(events, pitStops, pitStop.eventId, pitStop.atMs)}
           onClose={() => setPitStop(null)}
           onPitOut={
             trackState === "Pit Lane"

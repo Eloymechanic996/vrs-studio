@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
+import { sectorsOfSession } from "@/lib/supabase/sectors";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -13,6 +14,8 @@ import { ConditionsCard } from "./conditions-card";
 import { ExportButtons } from "./export-buttons";
 import { SessionWorkspace } from "./session-workspace";
 import { ShareToggle } from "./share-toggle";
+import { ShareSummaryButton } from "./share-summary-button";
+import { sessionShareText } from "@/lib/share-summary";
 
 export default async function SessionPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -52,10 +55,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
     ]);
 
   const lapIds = (laps ?? []).map((l) => l.id);
-  const { data: sectors } =
-    lapIds.length > 0
-      ? await supabase.from("lap_sectors").select("*").in("lap_id", lapIds)
-      : { data: [] };
+  const sectors = lapIds.length > 0 ? await sectorsOfSession(supabase, id) : [];
 
   const today = todayISO();
   const upcoming = session.date > today ? upcomingLabel(session.date, today) : null;
@@ -104,6 +104,18 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
             sessionId={session.id}
             isPublic={session.is_public}
             slug={session.public_slug}
+          />
+          <ShareSummaryButton
+            slug={session.is_public ? session.public_slug : null}
+            text={sessionShareText({
+              name: session.name,
+              circuit: session.circuit,
+              date: session.date,
+              laps: laps ?? [],
+              pitIns: (events ?? []).filter((e) => e.event_type === "Pit In").length,
+              pitStops: (pitStops ?? []).map(fromRow),
+              url: null,
+            })}
           />
           <ExportButtons sessionId={session.id} />
         </div>

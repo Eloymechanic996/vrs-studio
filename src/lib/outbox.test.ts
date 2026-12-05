@@ -41,7 +41,9 @@ describe("cola sin conexión con dos pestañas", () => {
     const saved = JSON.parse(store.get("vrs:outbox:v1") ?? "[]");
     store.set("vrs:outbox:v1", JSON.stringify([...saved, lapOp("B1")]));
     enqueue(lapOp("A2"));
-    const ids = JSON.parse(store.get("vrs:outbox:v1") ?? "[]").map((o: { id: string }) => o.id);
+    const ids = JSON.parse(store.get("vrs:outbox:v1") ?? "[]").map(
+      (o: { id: string }) => o.id,
+    );
     expect(ids).toEqual(["A1", "B1", "A2"]);
   });
 });
@@ -67,11 +69,18 @@ function pitOp(id: string, eventId: string, fuel: number, error?: string) {
 describe("fichas de parada en la cola", () => {
   it("gana la última ficha guardada y un fallo anterior se descarta", async () => {
     const { enqueuePit, mergePitStops } = await import("./outbox");
-    store.set("vrs:outbox:v1", JSON.stringify([pitOp("p1", "ev1", 5, "falló")]));
+    store.set(
+      "vrs:outbox:v1",
+      JSON.stringify([pitOp("p1", "ev1", 5, "falló")]),
+    );
     enqueuePit(pitOp("p2", "ev1", 8));
     const queue = JSON.parse(store.get("vrs:outbox:v1") ?? "[]");
     expect(queue.map((o: { id: string }) => o.id)).toEqual(["p2"]);
-    const merged = mergePitStops([{ ...pitOp("x", "ev1", 1), eventId: "ev1" }], queue, "s");
+    const merged = mergePitStops(
+      [{ ...pitOp("x", "ev1", 1), eventId: "ev1" }],
+      queue,
+      "s",
+    );
     expect(merged.stops.get("ev1")?.fuelAddedL).toBe(8);
     expect(merged.pendingIds.has("ev1")).toBe(true);
     expect(merged.failed.size).toBe(0);
@@ -97,7 +106,45 @@ describe("fichas de parada en la cola", () => {
       ]),
     );
     removeOp("ev2");
-    const ids = JSON.parse(store.get("vrs:outbox:v1") ?? "[]").map((o: { id: string }) => o.id);
+    const ids = JSON.parse(store.get("vrs:outbox:v1") ?? "[]").map(
+      (o: { id: string }) => o.id,
+    );
     expect(ids).toEqual(["p4"]);
+  });
+});
+
+describe("deshacer una vuelta", () => {
+  it("sin enviar: sale de la cola y no hace falta tocar el servidor", async () => {
+    const { enqueue, withdrawOp } = await import("./outbox");
+    store.set("vrs:outbox:v1", "[]");
+    enqueue(lapOp("U1"));
+    const remote = vi.fn(async () => true);
+    expect(await withdrawOp("U1", remote)).toBe(true);
+    expect(remote).not.toHaveBeenCalled();
+    expect(JSON.parse(store.get("vrs:outbox:v1") ?? "[]")).toEqual([]);
+  });
+  it("ya enviada: se borra en el servidor", async () => {
+    const { withdrawOp } = await import("./outbox");
+    store.set(
+      "vrs:outbox:v1",
+      JSON.stringify([{ ...lapOp("U2"), synced: true }]),
+    );
+    const remote = vi.fn(async () => false);
+    expect(await withdrawOp("U2", remote)).toBe(false);
+    expect(remote).toHaveBeenCalledOnce();
+    expect(JSON.parse(store.get("vrs:outbox:v1") ?? "[]")).toEqual([]);
+  });
+});
+
+describe("datos rechazados", () => {
+  it("descartar quita solo lo que tiene error", async () => {
+    const { discardFailed } = await import("./outbox");
+    store.set(
+      "vrs:outbox:v1",
+      JSON.stringify([{ ...lapOp("F1"), error: "sesión borrada" }, lapOp("P1"), { ...lapOp("S1"), synced: true }]),
+    );
+    discardFailed();
+    const ids = JSON.parse(store.get("vrs:outbox:v1") ?? "[]").map((o: { id: string }) => o.id);
+    expect(ids).toEqual(["P1", "S1"]);
   });
 });

@@ -236,3 +236,156 @@ export function formatSigned(n: number, digits = 1): string {
   const r = n.toLocaleString("es-ES", { maximumFractionDigits: digits, minimumFractionDigits: 0 });
   return n > 0 ? `+${r}` : n < 0 ? r.replace("-", "−") : "±0";
 }
+
+// ---------------------------------------------------------------------------
+// Presión objetivo en caliente (M-185)
+// ---------------------------------------------------------------------------
+
+export const BAR_TO_PSI = 14.5038;
+/** Margen dentro del cual la presión está "en objetivo". */
+export const TARGET_TOLERANCE: Record<PressureUnit, number> = { bar: 0.02, psi: 0.3 };
+
+export interface PressureTarget {
+  value: number;
+  unit: PressureUnit;
+}
+
+/** Objetivo de la sesión, o null si no tiene (o el dato no sirve). */
+export function targetFromSession(s: {
+  target_pressure?: number | string | null;
+  target_pressure_unit?: string | null;
+}): PressureTarget | null {
+  const v = s.target_pressure === null || s.target_pressure === undefined ? NaN : Number(s.target_pressure);
+  if (!Number.isFinite(v) || v <= 0) return null;
+  if (s.target_pressure_unit !== "bar" && s.target_pressure_unit !== "psi") return null;
+  return { value: v, unit: s.target_pressure_unit };
+}
+
+export function convertPressure(value: number, from: PressureUnit, to: PressureUnit): number {
+  if (from === to) return value;
+  return from === "bar" ? value * BAR_TO_PSI : value / BAR_TO_PSI;
+}
+
+/**
+ * Presión medida en caliente frente al objetivo. Lo que sobra o falta en
+ * caliente es, más o menos, lo que hay que quitar o poner en frío.
+ */
+export function targetReading(
+  p: number | undefined,
+  unit: PressureUnit,
+  target: PressureTarget | null,
+): Reading | null {
+  if (p === undefined || !target) return null;
+  const goal = convertPressure(target.value, target.unit, unit);
+  const diff = Math.round((p - goal) * 100) / 100;
+  const amount = `${fmt(Math.abs(diff))} ${unit}`;
+  if (Math.abs(diff) <= TARGET_TOLERANCE[unit]) return { tone: "success", text: "En objetivo" };
+  return diff > 0
+    ? { tone: "warning", text: `${amount} por encima: baja unos ${amount} en frío` }
+    : { tone: "warning", text: `${amount} por debajo: sube unos ${amount} en frío` };
+}
+
+// ---------------------------------------------------------------------------
+// Copiar de la parada anterior (M-186)
+// ---------------------------------------------------------------------------
+
+/** La última parada anterior a esta que tenga alguna presión apuntada. */
+export function previousWithPressures(
+  events: { id: string; event_type: string; elapsed_ms: number }[],
+  stops: Map<string, PitStopData>,
+  eventId: string,
+  atMs: number,
+): PitStopData | null {
+  let best: PitStopData | null = null;
+  let bestMs = -Infinity;
+  for (const e of events) {
+    if (e.event_type !== "Pit In" || e.id === eventId || e.elapsed_ms > atMs) continue;
+    const d = stops.get(e.id);
+    if (!d || !WHEELS.some((w) => d.tyres[w]?.p !== undefined)) continue;
+    if (e.elapsed_ms >= bestMs) {
+      best = d;
+      bestMs = e.elapsed_ms;
+    }
+  }
+  return best;
+}
+
+// ---------------------------------------------------------------------------
+// Consumo de gasolina (M-184)
+// ---------------------------------------------------------------------------
+
+export interface FuelUse {
+  /** Litros por vuelta, de media. */
+  perLap: number;
+  /** Vueltas y litros con los que se ha calculado. */
+  laps: number;
+  litres: number;
+  /** Última carga y cuántas vueltas da, a ese consumo. */
+  lastFill: number | null;
+  lapsPerFill: number | null;
+}
+
+/**
+ * Lo que se echa en cada parada es lo que se gastó desde la anterior (o desde la
+ * salida): así sale el consumo sin saber el tamaño del depósito.
+ * `stops` en orden, con la vuelta en curso de cada Pit In.
+ */
+export function fuelUse(stops: { lap: number | null; fuelAddedL: number | null }[]): FuelUse | null {
+  let prevLap = 1;
+  let laps = 0;
+  let litres = 0;
+  let lastFill: number | null = null;
+  for (const s of stops) {
+    if (s.lap === null) continue;
+    const between = s.lap - prevLap;
+    if (s.fuelAddedL !== null && s.fuelAddedL > 0) {
+      lastFill = s.fuelAddedL;
+      if (between > 0) {
+        laps += between;
+        litres += s.fuelAddedL;
+      }
+    }
+    prevLap = s.lap;
+  }
+  if (laps === 0) return null;
+  const perLap = Math.round((litres / laps) * 100) / 100;
+  return {
+    perLap,
+    laps,
+    litres: Math.round(litres * 10) / 10,
+    lastFill,
+    lapsPerFill: lastFill !== null && perLap > 0 ? Math.floor(lastFill / perLap) : null,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Comparar fichas entre sesiones (M-188)
+// ---------------------------------------------------------------------------
+
+export interface PitAverages {
+  /** Fichas con algún dato de ruedas. */
+  count: number;
+  wheels: Record<Wheel, { temp: number | null; p: number | null }>;
+}
+
+/** Media por rueda (temperatura y presión, en `unit`) de todas las paradas de una sesión. */
+export function pitAverages(stops: PitStopData[], unit: PressureUnit): PitAverages {
+  const wheels = {} as PitAverages["wheels"];
+  for (const w of WHEELS) {
+    const temps = stops.map((s) => wheelAvg(s.tyres[w])).filter((v): v is number => v !== null);
+    const ps = stops
+      .map((s) => (s.tyres[w]?.p === undefined ? null : convertPressure(s.tyres[w]!.p!, s.pressureUnit, unit)))
+      .filter((v): v is number => v !== null);
+    wheels[w] = {
+      temp: temps.length ? Math.round((temps.reduce((a, b) => a + b, 0) / temps.length) * 10) / 10 : null,
+      p: ps.length ? Math.round((ps.reduce((a, b) => a + b, 0) / ps.length) * 100) / 100 : null,
+    };
+  }
+  return { count: stops.filter((s) => Object.keys(s.tyres).length > 0).length, wheels };
+}
+
+/** La unidad que más se ha usado (bar si empatan o no hay fichas). */
+export function commonUnit(stops: PitStopData[]): PressureUnit {
+  const psi = stops.filter((s) => s.pressureUnit === "psi").length;
+  return psi > stops.length - psi ? "psi" : "bar";
+}

@@ -16,8 +16,14 @@ import { EVENT_TYPE_LABELS, EVENT_TYPES } from "@/lib/labels";
 import { dropPitOps, enqueue, removeOp, retryOp } from "@/lib/outbox";
 import { totalElapsed } from "@/lib/stopwatch";
 import type { EventType, Lap, LapEvent, Session } from "@/lib/supabase/types";
-import { cn, formatLapTime, parseLapTime } from "@/lib/utils";
-import { hasContent, pitSummary, type PitStopData } from "@/lib/pit-stops";
+import { cn, formatLapTime, newId, parseLapTime } from "@/lib/utils";
+import {
+  hasContent,
+  pitSummary,
+  previousWithPressures,
+  targetFromSession,
+  type PitStopData,
+} from "@/lib/pit-stops";
 import { PitStopDialog } from "./pit-stop-dialog";
 
 function eventVariant(t: EventType) {
@@ -89,7 +95,7 @@ export function EventsTab({
     }
     setError(null);
     const event = {
-      id: crypto.randomUUID(),
+      id: newId(),
       session_id: session.id,
       created_at: new Date().toISOString(),
       event_type: type,
@@ -254,6 +260,8 @@ export function EventsTab({
           eventId={pitFor.id}
           lapNumber={pitFor.lap_number}
           initial={pitStops.get(pitFor.id) ?? null}
+          target={targetFromSession(session)}
+          previous={previousWithPressures(events, pitStops, pitFor.id, pitFor.elapsed_ms)}
           onClose={() => setPitFor(null)}
         />
       ) : null}

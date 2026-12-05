@@ -59,6 +59,16 @@ export async function GET(request: NextRequest) {
   } else if (code) {
     const { error } = await supabase.auth.exchangeCodeForSession(code);
     if (!error) return toNext();
+    // Solo es "abierto en otro navegador" si falta el verificador de este navegador
+    // y el código tiene forma de código de verdad. Un código basura decía
+    // "Cuenta confirmada" sin haber confirmado nada.
+    const otherBrowser =
+      error.code === "pkce_code_verifier_not_found" && /^[0-9a-f-]{36}$/i.test(code);
+    if (!otherBrowser) {
+      destination.pathname = "/login";
+      destination.searchParams.set("error", M.invalidLink);
+      return NextResponse.redirect(destination);
+    }
     if (isEmailChange) {
       destination.pathname = "/login";
       destination.searchParams.set("notice", M.emailConfirmedLogin);

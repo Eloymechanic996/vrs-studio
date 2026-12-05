@@ -76,3 +76,18 @@ describe("pegar una lista de vueltas", () => {
     expect(r.errors[1].text.length).toBeLessThanOrEqual(60);
   });
 });
+
+describe("newId", () => {
+  it("da un UUID v4 válido también sin crypto.randomUUID (http en la red local)", async () => {
+    const { newId } = await import("./utils");
+    const original = crypto.randomUUID;
+    Object.defineProperty(crypto, "randomUUID", { value: undefined, configurable: true });
+    try {
+      const id = newId();
+      expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+      expect(newId()).not.toBe(id);
+    } finally {
+      Object.defineProperty(crypto, "randomUUID", { value: original, configurable: true });
+    }
+  });
+});

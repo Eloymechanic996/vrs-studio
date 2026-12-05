@@ -11,13 +11,20 @@ import {
   pitTotals,
   delta,
   formatSigned,
+  targetFromSession,
+  targetReading,
+  previousWithPressures,
+  fuelUse,
+  pitAverages,
+  commonUnit,
+  type PitStopData,
 } from "./pit-stops";
 
-const empty = {
+const empty: PitStopData = {
   eventId: "e1",
   driverComments: null,
   tyres: {},
-  pressureUnit: "bar" as const,
+  pressureUnit: "bar",
   damage: false,
   damageNotes: null,
   fuelAddedL: null,
@@ -122,5 +129,73 @@ describe("lectura de neumáticos", () => {
     expect(formatSigned(3)).toBe("+3");
     expect(formatSigned(-0.05, 2)).toBe("−0,05");
     expect(formatSigned(0)).toBe("±0");
+  });
+});
+
+describe("presión objetivo", () => {
+  it("lee el objetivo de la sesión", () => {
+    expect(targetFromSession({ target_pressure: "0.95", target_pressure_unit: "bar" })).toEqual({
+      value: 0.95,
+      unit: "bar",
+    });
+    expect(targetFromSession({ target_pressure: null, target_pressure_unit: null })).toBeNull();
+    expect(targetFromSession({})).toBeNull();
+    expect(targetFromSession({ target_pressure: 1, target_pressure_unit: "kpa" })).toBeNull();
+  });
+  it("dice cuánto tocar en frío", () => {
+    const t = { value: 0.95, unit: "bar" as const };
+    expect(targetReading(0.96, "bar", t)?.text).toBe("En objetivo");
+    expect(targetReading(1.0, "bar", t)?.text).toBe("0,05 bar por encima: baja unos 0,05 bar en frío");
+    expect(targetReading(0.9, "bar", t)?.tone).toBe("warning");
+    expect(targetReading(undefined, "bar", t)).toBeNull();
+    expect(targetReading(1, "bar", null)).toBeNull();
+  });
+  it("convierte si la ficha va en otra unidad", () => {
+    const t = { value: 1, unit: "bar" as const };
+    expect(targetReading(14.5, "psi", t)?.text).toBe("En objetivo");
+    expect(targetReading(13.5, "psi", t)?.text).toMatch(/^1 psi por debajo/);
+  });
+});
+
+describe("parada anterior", () => {
+  const ev = (id: string, ms: number) => ({ id, event_type: "Pit In", elapsed_ms: ms });
+  const withP = (p: number) => ({ ...empty, tyres: { fl: { p } } });
+  it("la última anterior con presiones", () => {
+    const stops = new Map<string, PitStopData>([
+      ["a", withP(0.9)],
+      ["b", { ...empty, fuelAddedL: 3 }],
+      ["c", withP(1.1)],
+    ]);
+    const events = [ev("a", 1000), ev("b", 2000), ev("c", 9000), ev("now", 5000)];
+    expect(previousWithPressures(events, stops, "now", 5000)?.tyres.fl?.p).toBe(0.9);
+    expect(previousWithPressures(events, stops, "c", 9000)?.tyres.fl?.p).toBe(0.9);
+    expect(previousWithPressures(events, new Map(), "now", 5000)).toBeNull();
+  });
+});
+
+describe("consumo de gasolina", () => {
+  it("litros por vuelta y vueltas que da la última carga", () => {
+    const r = fuelUse([
+      { lap: 11, fuelAddedL: 5 },
+      { lap: 21, fuelAddedL: 5.4 },
+    ]);
+    expect(r).toEqual({ perLap: 0.52, laps: 20, litres: 10.4, lastFill: 5.4, lapsPerFill: 10 });
+  });
+  it("sin gasolina apuntada no hay consumo", () => {
+    expect(fuelUse([{ lap: 5, fuelAddedL: null }])).toBeNull();
+    expect(fuelUse([])).toBeNull();
+  });
+});
+
+describe("comparar fichas entre sesiones", () => {
+  it("media por rueda, con las presiones en la misma unidad", () => {
+    const a: PitStopData = { ...empty, tyres: { fl: { in: 90, mid: 85, out: 80, p: 1 } } };
+    const b: PitStopData = { ...empty, pressureUnit: "psi", tyres: { fl: { mid: 95, p: 14.5038 } } };
+    const r = pitAverages([a, b, empty], "bar");
+    expect(r.count).toBe(2);
+    expect(r.wheels.fl).toEqual({ temp: 90, p: 1 });
+    expect(r.wheels.rr).toEqual({ temp: null, p: null });
+    expect(commonUnit([a, b, { ...b }])).toBe("psi");
+    expect(commonUnit([])).toBe("bar");
   });
 });

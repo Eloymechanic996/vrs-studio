@@ -68,6 +68,12 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOTSTRAP_SCRIPT }} />
       </head>
       <body className="min-h-full flex flex-col">
+        <noscript>
+          <div style={{ padding: "12px 16px", background: "#7f1d1d", color: "#fff", fontSize: 14 }}>
+            VRS Studio necesita JavaScript: actívalo en el navegador para entrar, cronometrar y
+            guardar.
+          </div>
+        </noscript>
         <RegisterPWA />
         {children}
         <InstallPrompt />

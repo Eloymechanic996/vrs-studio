@@ -1,6 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { deleteLap } from "@/app/(app)/actions";
+import { useToast } from "@/components/toast";
+import { useUndoableDelete } from "@/hooks/use-undoable-delete";
 import { Flag, Layers, Settings, Timer, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -71,6 +75,25 @@ export function SessionWorkspace({
     [serverEvents, queue, session.id],
   );
 
+  // Vuelta borrada con Deshacer: desaparece a la vez de la tabla, del resumen y de Stints.
+  const router = useRouter();
+  const toast = useToast();
+  const lapDelete = useUndoableDelete(async (lapId) => {
+    const result = await deleteLap(session.id, lapId).catch(() => null);
+    router.refresh();
+    if (!result?.ok) {
+      toast({
+        message: result?.error ?? "Sin conexión: no se pudo borrar la vuelta.",
+        tone: "error",
+      });
+      return false;
+    }
+  });
+  const visibleLaps = useMemo(
+    () => lapData.laps.filter((l) => !lapDelete.hidden.has(l.id)),
+    [lapData.laps, lapDelete.hidden],
+  );
+
   const pitData = useMemo(
     () => mergePitStops(serverPitStops, queue, session.id),
     [serverPitStops, queue, session.id],
@@ -99,7 +122,7 @@ export function SessionWorkspace({
 
   return (
     <div className="flex flex-col gap-4">
-      <SessionSummary session={session} laps={lapData.laps} />
+      <SessionSummary session={session} laps={visibleLaps} />
 
       <div
         role="tablist"
@@ -131,18 +154,20 @@ export function SessionWorkspace({
       <div className={panel("timing")}>
         <TimingTab
           session={session}
-          laps={lapData.laps}
+          laps={visibleLaps}
           sectors={lapData.sectors}
           pendingIds={lapData.pendingIds}
           failed={lapData.failed}
           stopwatch={stopwatch}
           active={tab === "timing"}
           pitStops={pitData.stops}
+          events={eventData.events}
+          removeLap={lapDelete.remove}
         />
       </div>
       {show("stints") ? (
         <div className={panel("stints")}>
-          <StintsTab laps={lapData.laps} events={eventData.events} pitStops={pitData.stops} />
+          <StintsTab laps={visibleLaps} events={eventData.events} pitStops={pitData.stops} />
         </div>
       ) : null}
       {show("events") ? (
@@ -151,7 +176,7 @@ export function SessionWorkspace({
             session={session}
             events={eventData.events}
             pendingIds={eventData.pendingIds}
-            laps={lapData.laps}
+            laps={visibleLaps}
             stopwatch={stopwatch}
             pitStops={pitData.stops}
             pendingPitIds={pitData.pendingIds}

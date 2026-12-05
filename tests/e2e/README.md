@@ -19,6 +19,8 @@ npm run e2e -- https://virtual-racing-studio-wms.vercel.app   # contra la web pu
 | `signout-all` | Cerrar sesión en todos los dispositivos (dos navegadores) |
 | `pw-others` | Cambiar la contraseña cierra los demás dispositivos |
 | `land-test` | Vista compacta del cronómetro en horizontal, los 8 estilos |
+| `track-tools` | Deshacer vuelta, candado, copiar presiones, presión objetivo, consumo, comparar boxes y compartir |
+| `bugfixes` | Bugs arreglados en el repaso M-191 (cada comprobación dice su código M-xxx) |
 | `audit` | 18 pantallas × 5 tamaños: scroll lateral, botones pequeños, zoom en iOS, errores |
 | `perf` | Medición de rendimiento (no entra en `npm run e2e`; lanzarla a mano) |
 

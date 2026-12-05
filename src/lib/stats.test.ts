@@ -136,3 +136,13 @@ describe("paradas con toques de más", () => {
     expect(totalPitTimeMs([ev("Pit Out", 1000), ev("Pit In", 5000), ev("Pit Out", 8000)])).toBe(3000);
   });
 });
+
+describe("consistencia con pocas vueltas", () => {
+  it("con una o dos vueltas no se califica", () => {
+    expect(computeLapStats([lap(1, 60000, 60000)]).cv).toBeNull();
+    expect(computeLapStats([lap(1, 60000, 60000), lap(2, 60100, 120100)]).cv).toBeNull();
+    expect(
+      computeLapStats([lap(1, 60000, 60000), lap(2, 60100, 120100), lap(3, 60200, 180300)]).cv,
+    ).not.toBeNull();
+  });
+});

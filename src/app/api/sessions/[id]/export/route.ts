@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import ExcelJS from "exceljs";
 import { createClient } from "@/lib/supabase/server";
+import { sectorsOfSession } from "@/lib/supabase/sectors";
 import { xlsxTemplateProblem } from "@/lib/xlsx-guard";
 import {
   EVENT_TYPE_LABELS,
@@ -85,11 +86,7 @@ async function buildResponse(id: string, template: ArrayBuffer | null) {
   const lapList = laps ?? [];
   const eventList = events ?? [];
   const lapIds = lapList.map((l) => l.id);
-  const { data: sectorsData } =
-    lapIds.length > 0
-      ? await supabase.from("lap_sectors").select("*").in("lap_id", lapIds)
-      : { data: [] as LapSector[] };
-  const sectorsList = sectorsData ?? [];
+  const sectorsList: LapSector[] = lapIds.length > 0 ? await sectorsOfSession(supabase, id) : [];
 
   const wb = new ExcelJS.Workbook();
   if (template) {

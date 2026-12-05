@@ -10,9 +10,21 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { computeLapStats, consistencyLabel, formatDelta } from "@/lib/stats";
 import type { Lap, Session } from "@/lib/supabase/types";
 import { cn, formatLapTime, parseDateOnly } from "@/lib/utils";
+import {
+  commonUnit,
+  fromRow,
+  fuelUse,
+  pitAverages,
+  pitTotals,
+  WHEEL_LABELS,
+  WHEEL_SHORT,
+  WHEELS,
+  type FuelUse,
+  type PitStopData,
+} from "@/lib/pit-stops";
 import { CompareSelector } from "./compare-selector";
 
-type SessionWithLaps = { session: Session; laps: Lap[] };
+type SessionWithLaps = { session: Session; laps: Lap[]; stops: PitStopData[]; fuel: FuelUse | null };
 
 export default async function ComparePage({
   searchParams,
@@ -78,12 +90,22 @@ async function loadSessionWithLaps(
 ): Promise<SessionWithLaps | null> {
   const { data: session } = await supabase.from("sessions").select("*").eq("id", id).maybeSingle();
   if (!session) return null;
-  const { data: laps } = await supabase
-    .from("laps")
-    .select("*")
-    .eq("session_id", id)
-    .order("lap_number", { ascending: true });
-  return { session, laps: laps ?? [] };
+  const [{ data: laps }, { data: pits }, { data: pitIns }] = await Promise.all([
+    supabase.from("laps").select("*").eq("session_id", id).order("lap_number", { ascending: true }),
+    supabase.from("pit_stops").select("*").eq("session_id", id),
+    supabase
+      .from("events")
+      .select("id, lap_number, elapsed_ms")
+      .eq("session_id", id)
+      .eq("event_type", "Pit In")
+      .order("elapsed_ms", { ascending: true }),
+  ]);
+  const byEvent = new Map((pits ?? []).map((r) => [r.event_id, fromRow(r)]));
+  const ordered = (pitIns ?? []).map((e) => byEvent.get(e.id)).filter((d) => d !== undefined);
+  const fuel = fuelUse(
+    (pitIns ?? []).map((e) => ({ lap: e.lap_number, fuelAddedL: byEvent.get(e.id)?.fuelAddedL ?? null })),
+  );
+  return { session, laps: laps ?? [], stops: ordered, fuel };
 }
 
 function diffClass(diff: number | null) {
@@ -106,6 +128,8 @@ function ComparisonResult({ a, b }: { a: SessionWithLaps; b: SessionWithLaps }) 
       </div>
 
       <StatsDiff statsA={statsA} statsB={statsB} />
+
+      {a.stops.length > 0 || b.stops.length > 0 ? <PitCompare a={a} b={b} /> : null}
 
       {a.laps.length >= 2 || b.laps.length >= 2 ? (
         <Card>
@@ -273,6 +297,83 @@ function StatsDiff({
           cvDiff === null ? "—" : `${(cvDiff * 100).toFixed(2)} %`,
           cvDiff,
         )}
+      </CardContent>
+    </Card>
+  );
+}
+
+const fmtNum = (n: number | null, digits: number) =>
+  n === null ? "—" : n.toLocaleString("es-ES", { maximumFractionDigits: digits });
+
+/** Fichas de boxes de las dos sesiones, lado a lado: medias por rueda y gasolina. */
+function PitCompare({ a, b }: { a: SessionWithLaps; b: SessionWithLaps }) {
+  const unit = commonUnit([...a.stops, ...b.stops]);
+  const avgA = pitAverages(a.stops, unit);
+  const avgB = pitAverages(b.stops, unit);
+  const totA = pitTotals(a.stops);
+  const totB = pitTotals(b.stops);
+  const sign = (d: number, digits: number) =>
+    d === 0 ? "±0" : `${d > 0 ? "+" : "−"}${Math.abs(d).toLocaleString("es-ES", { maximumFractionDigits: digits })}`;
+  const diff = (x: number | null, y: number | null, digits: number) =>
+    x === null || y === null ? "—" : sign(Math.round((y - x) * 10 ** digits) / 10 ** digits, digits);
+  const fuelText = (f: FuelUse | null) => (f ? `${fmtNum(f.perLap, 2)} L/vuelta` : "—");
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Boxes</CardTitle>
+        <p className="text-xs text-muted">
+          Media de todas las fichas de cada sesión · temperatura media de la rueda en °C · presión en {unit}
+        </p>
+      </CardHeader>
+      <CardContent className="grid gap-4">
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-left text-xs uppercase tracking-wider text-muted">
+                <th className="px-2 py-2 font-medium">Rueda</th>
+                <th className="px-2 py-2 font-medium">A °C / {unit}</th>
+                <th className="px-2 py-2 font-medium">B °C / {unit}</th>
+                <th className="px-2 py-2 font-medium">B − A</th>
+              </tr>
+            </thead>
+            <tbody>
+              {WHEELS.map((w) => {
+                const x = avgA.wheels[w];
+                const y = avgB.wheels[w];
+                return (
+                  <tr key={w} className="border-t border-border/60">
+                    <td className="px-2 py-2" title={WHEEL_LABELS[w]}>
+                      <span className="rounded bg-accent/15 px-1.5 py-0.5 text-xs font-semibold text-accent">
+                        {WHEEL_SHORT[w]}
+                      </span>
+                    </td>
+                    <td className="px-2 py-2 tabular">
+                      {fmtNum(x.temp, 1)} / {fmtNum(x.p, 2)}
+                    </td>
+                    <td className="px-2 py-2 tabular">
+                      {fmtNum(y.temp, 1)} / {fmtNum(y.p, 2)}
+                    </td>
+                    <td className="px-2 py-2 tabular text-xs text-muted">
+                      {diff(x.temp, y.temp, 1)} °C / {diff(x.p, y.p, 2)}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <StatCell label="Fichas" value={`${a.stops.length} · ${b.stops.length}`} hint="A · B" size="base" />
+          <StatCell
+            label="Gasolina"
+            value={`${fmtNum(totA.fuelL, 1)} · ${fmtNum(totB.fuelL, 1)} L`}
+            hint="A · B"
+            size="base"
+          />
+          <StatCell label="Consumo A" value={fuelText(a.fuel)} size="base" />
+          <StatCell label="Consumo B" value={fuelText(b.fuel)} size="base" />
+        </div>
       </CardContent>
     </Card>
   );

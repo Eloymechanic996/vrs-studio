@@ -4,10 +4,16 @@ import { Layers } from "lucide-react";
 import { StatCell } from "@/components/stat-cell";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { computeStints, consistencyLabel, totalPitTimeMs, type Stint } from "@/lib/stats";
+import {
+  computeStints,
+  consistencyLabel,
+  MIN_LAPS_FOR_CONSISTENCY,
+  totalPitTimeMs,
+  type Stint,
+} from "@/lib/stats";
 import type { Lap, LapEvent } from "@/lib/supabase/types";
 import { formatLapTime } from "@/lib/utils";
-import { pitTotals, type PitStopData } from "@/lib/pit-stops";
+import { fuelUse, pitTotals, type PitStopData } from "@/lib/pit-stops";
 import { PitStopsCard, stopsInOrder } from "./pit-stops-card";
 
 export function StintsTab({
@@ -23,6 +29,13 @@ export function StintsTab({
   const totalPit = totalPitTimeMs(events);
   const stops = stopsInOrder(events, pitStops);
   const totals = pitTotals(stops.map((s) => s.data));
+  // Todas las paradas cuentan para las vueltas entre una y otra, tengan ficha o no.
+  const fuel = fuelUse(
+    events
+      .filter((e) => e.event_type === "Pit In")
+      .sort((a, b) => a.elapsed_ms - b.elapsed_ms)
+      .map((e) => ({ lap: e.lap_number, fuelAddedL: pitStops.get(e.id)?.fuelAddedL ?? null })),
+  );
 
   if (stints.length === 0) {
     return (
@@ -78,6 +91,18 @@ export function StintsTab({
               <StatCell label="Cambios de ruedas" value={String(totals.tyreChanges)} size="base" />
               <StatCell label="Paradas con daños" value={String(totals.damaged)} size="base" />
               <StatCell label="Fichas de boxes" value={String(stops.length)} size="base" />
+              {fuel ? (
+                <StatCell
+                  label="Consumo"
+                  value={`${fuel.perLap.toLocaleString("es-ES")} L/vuelta`}
+                  hint={
+                    fuel.lastFill !== null && fuel.lapsPerFill !== null
+                      ? `${fuel.lastFill.toLocaleString("es-ES")} L dan para ~${fuel.lapsPerFill} vueltas`
+                      : `${fuel.litres.toLocaleString("es-ES")} L en ${fuel.laps} vueltas`
+                  }
+                  size="base"
+                />
+              ) : null}
             </>
           ) : null}
         </CardContent>
@@ -96,7 +121,10 @@ export function StintsTab({
 
 function StintCard({ stint }: { stint: Stint }) {
   const cv =
-    stint.averageMs !== null && stint.stddevMs !== null && stint.averageMs > 0
+    stint.laps.length >= MIN_LAPS_FOR_CONSISTENCY &&
+    stint.averageMs !== null &&
+    stint.stddevMs !== null &&
+    stint.averageMs > 0
       ? stint.stddevMs / stint.averageMs
       : null;
   const cons = consistencyLabel(cv);

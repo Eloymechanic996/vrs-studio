@@ -2,7 +2,13 @@
 
 import { useSyncExternalStore } from "react";
 import { createClient } from "@/lib/supabase/client";
-import type { EventType, Lap, LapEvent, LapSector, TrackState } from "@/lib/supabase/types";
+import type {
+  EventType,
+  Lap,
+  LapEvent,
+  LapSector,
+  TrackState,
+} from "@/lib/supabase/types";
 import type { PitStopData } from "@/lib/pit-stops";
 
 /**
@@ -54,6 +60,8 @@ let ops: OutboxOp[] | null = null;
 /** false si el último guardado falló (almacenamiento lleno o bloqueado): manda la memoria. */
 let storageOk = true;
 let flushing: Promise<void> | null = null;
+/** Operación que está saliendo ahora mismo hacia el servidor. */
+let sendingId: string | null = null;
 const listeners = new Set<() => void>();
 const afterSyncListeners = new Set<() => void>();
 
@@ -107,7 +115,9 @@ if (typeof window !== "undefined") {
 }
 
 function patch(id: string, change: Partial<OutboxOp>) {
-  mutate((list) => list.map((op) => (op.id === id ? ({ ...op, ...change } as OutboxOp) : op)));
+  mutate((list) =>
+    list.map((op) => (op.id === id ? ({ ...op, ...change } as OutboxOp) : op)),
+  );
 }
 
 export function enqueue(op: OutboxOp) {
@@ -124,7 +134,9 @@ export function enqueueMany(ops: OutboxOp[]) {
 /** Guarda una ficha de parada. Los intentos fallidos anteriores de la misma parada sobran. */
 export function enqueuePit(op: PitOp) {
   mutate((list) => [
-    ...list.filter((o) => !(o.kind === "pit" && o.eventId === op.eventId && o.error)),
+    ...list.filter(
+      (o) => !(o.kind === "pit" && o.eventId === op.eventId && o.error),
+    ),
     op,
   ]);
   void flushOutbox();
@@ -135,13 +147,44 @@ export function enqueuePit(op: PitOp) {
  * otro dispositivo): sin esto se quedarían para siempre en "Enviando".
  */
 export function dropPitOps(isOrphan: (eventId: string) => boolean) {
-  const stale = (o: OutboxOp) => o.kind === "pit" && !o.synced && isOrphan(o.eventId);
+  const stale = (o: OutboxOp) =>
+    o.kind === "pit" && !o.synced && isOrphan(o.eventId);
   if (read().some(stale)) mutate((list) => list.filter((o) => !stale(o)));
 }
 
 export function removeOp(id: string) {
   // Quitar un Pit In sin enviar se lleva también su ficha de parada.
-  mutate((list) => list.filter((op) => op.id !== id && !(op.kind === "pit" && op.eventId === id)));
+  mutate((list) =>
+    list.filter(
+      (op) => op.id !== id && !(op.kind === "pit" && op.eventId === id),
+    ),
+  );
+}
+
+/**
+ * Anula una operación recién hecha (p. ej. "Deshacer" una vuelta). Si aún no ha
+ * salido, basta con sacarla de la cola. Si ya está en el servidor o se está
+ * enviando justo ahora, se espera a que llegue y se borra allí con `deleteRemote`.
+ * Devuelve false si no se pudo borrar en el servidor (sin cobertura).
+ */
+export async function withdrawOp(
+  id: string,
+  deleteRemote: () => Promise<boolean>,
+): Promise<boolean> {
+  const op = load().find((o) => o.id === id);
+  const local = op !== undefined && !op.synced && sendingId !== id;
+  removeOp(id);
+  if (local) return true;
+  if (flushing) await flushing.catch(() => {});
+  return deleteRemote();
+}
+
+/**
+ * Lo que el servidor ha rechazado para siempre (p. ej. vueltas de una sesión
+ * borrada en otro dispositivo): ya no se puede enviar y se descarta.
+ */
+export function discardFailed() {
+  mutate((list) => list.filter((op) => op.synced || !op.error));
 }
 
 export function retryOp(id: string) {
@@ -153,7 +196,10 @@ export function retryOp(id: string) {
 export function pruneSynced(serverIds: Set<string>) {
   const now = Date.now();
   const stale = (op: OutboxOp) =>
-    Boolean(op.synced && (serverIds.has(op.id) || now - (op.syncedAt ?? 0) > SYNCED_TTL_MS));
+    Boolean(
+      op.synced &&
+      (serverIds.has(op.id) || now - (op.syncedAt ?? 0) > SYNCED_TTL_MS),
+    );
   if (read().some(stale)) mutate((list) => list.filter((op) => !stale(op)));
 }
 
@@ -225,10 +271,13 @@ async function runFlush() {
     if (!op) break;
     tried.add(op.id);
     let error: { code?: string; message?: string } | null = null;
+    sendingId = op.id;
     try {
       error = await sendOp(op);
     } catch (e) {
       error = { message: e instanceof Error ? e.message : "Sin conexión" };
+    } finally {
+      sendingId = null;
     }
     if (error) {
       if (isTransient(error)) break;
@@ -275,10 +324,16 @@ export function mergeLaps(
   serverSectors: LapSector[],
   queue: OutboxOp[],
   sessionId: string,
-): { laps: Lap[]; sectors: LapSector[]; pendingIds: Set<string>; failed: Map<string, string> } {
+): {
+  laps: Lap[];
+  sectors: LapSector[];
+  pendingIds: Set<string>;
+  failed: Map<string, string>;
+} {
   const known = new Set(server.map((l) => l.id));
   const pending = queue.filter(
-    (op): op is LapOp => op.kind === "lap" && op.sessionId === sessionId && !known.has(op.id),
+    (op): op is LapOp =>
+      op.kind === "lap" && op.sessionId === sessionId && !known.has(op.id),
   );
   let nextNumber = (server[server.length - 1]?.lap_number ?? 0) + 1;
 
@@ -307,7 +362,12 @@ export function mergeLaps(
     });
     if (op.error) failed.set(op.id, op.error);
   }
-  return { laps, sectors, pendingIds: new Set(pending.map((p) => p.id)), failed };
+  return {
+    laps,
+    sectors,
+    pendingIds: new Set(pending.map((p) => p.id)),
+    failed,
+  };
 }
 
 export function mergeEvents(
@@ -317,7 +377,8 @@ export function mergeEvents(
 ): { events: LapEvent[]; pendingIds: Set<string> } {
   const known = new Set(server.map((e) => e.id));
   const pending = queue.filter(
-    (op): op is EventOp => op.kind === "event" && op.sessionId === sessionId && !known.has(op.id),
+    (op): op is EventOp =>
+      op.kind === "event" && op.sessionId === sessionId && !known.has(op.id),
   );
   const events: LapEvent[] = [
     ...server,

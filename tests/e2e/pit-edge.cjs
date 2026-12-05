@@ -96,8 +96,9 @@ const waitFor = async (fn, ms = 20000) => { const t0 = Date.now(); while (Date.n
     check("B1 sin red: Pit In, ficha y Pit Out quedan en el móvil", ["event", "pit", "event"].every((k, i) => q1.filter((o) => !o.synced).map((o) => o.kind)[i] === k), q1.filter((o) => !o.synced).map((o) => o.kind).join(","));
     await offline(false); await p.evaluate(() => window.dispatchEvent(new Event("online")));
     check("B2 al volver la red se sube todo, en orden", await waitFor(async () => (await pits()).some((x) => Number(x.fuel_added_l) === 6)));
-    const evs = await events();
-    check("B3 eventos: 2 Pit In y 2 Pit Out", evs.filter((e) => e.event_type === "Pit In").length === 2 && evs.filter((e) => e.event_type === "Pit Out").length === 2);
+    // El Pit Out va detrás de la ficha en la cola: se espera a que llegue también.
+    const twoAndTwo = (evs) => evs.filter((e) => e.event_type === "Pit In").length === 2 && evs.filter((e) => e.event_type === "Pit Out").length === 2;
+    check("B3 eventos: 2 Pit In y 2 Pit Out", await waitFor(async () => twoAndTwo(await events()), 15000));
 
     // C. Borrar un Pit In con su ficha: se va la ficha y no queda nada "Enviando"
     await click("Eventos"); await sleep(600);

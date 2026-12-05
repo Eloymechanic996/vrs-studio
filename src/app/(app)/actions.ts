@@ -44,12 +44,39 @@ export async function signOutEverywhere(): Promise<ActionResult> {
   redirect("/login");
 }
 
+/** Caracteres que no se ven: un nombre hecho solo de ellos sería invisible. */
+const INVISIBLE = /[\s\u00AD\u200B-\u200F\u2060-\u2064\uFEFF]/g;
+
+/** AAAA-MM-DD que existe de verdad (no 2026-02-31). */
+function isRealDate(v: string): boolean {
+  const [y, m, d] = v.split("-").map(Number);
+  const date = new Date(Date.UTC(y, m - 1, d));
+  return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
+}
+
+const temperature = (label: string, min: number, max: number) =>
+  z
+    .string()
+    .trim()
+    .optional()
+    .transform((v, ctx) => {
+      if (!v) return null;
+      // Solo números normales: "1e308", "0x1F" o "Infinity" no son temperaturas.
+      const n = /^-?\d+([.,]\d+)?$/.test(v) ? Number(v.replace(",", ".")) : NaN;
+      if (!Number.isFinite(n) || n < min || n > max) {
+        ctx.addIssue({ code: "custom", message: `${label}: escribe un valor entre ${min} y ${max} °C.` });
+        return z.NEVER;
+      }
+      return Math.round(n * 10) / 10;
+    });
+
 const sessionSchema = z.object({
   name: z
     .string()
     .trim()
     .min(1, "Pon un nombre a la sesión.")
-    .max(120, "El nombre de la sesión admite como máximo 120 caracteres."),
+    .max(120, "El nombre de la sesión admite como máximo 120 caracteres.")
+    .refine((v) => v.replace(INVISIBLE, "").length > 0, "Pon un nombre a la sesión."),
   modality: z.enum(MODALITIES as [string, ...string[]]),
   session_type: z.enum(SESSION_TYPES as [string, ...string[]]),
   category: optionalText,
@@ -61,20 +88,17 @@ const sessionSchema = z.object({
   chassis: optionalText,
   engine: optionalText,
   weather: z.string().optional(),
-  air_temp: z.string().optional(),
-  track_temp: z.string().optional(),
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha no válida."),
+  air_temp: temperature("Temperatura del aire", -60, 80),
+  track_temp: temperature("Temperatura de pista", -60, 100),
+  date: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha no válida.")
+    .refine(isRealDate, "Esa fecha no existe."),
   notes: z.string().trim().max(4000, "Las notas admiten como máximo 4000 caracteres.").optional(),
   sectors_count: z.string().optional(),
 });
 
 export type SessionFormInput = z.input<typeof sessionSchema>;
-
-function numberOrNull(value: string | undefined) {
-  if (!value) return null;
-  const n = Number(value.replace(",", "."));
-  return Number.isFinite(n) ? n : null;
-}
 
 function toSessionRow(input: z.output<typeof sessionSchema>) {
   return {
@@ -90,8 +114,8 @@ function toSessionRow(input: z.output<typeof sessionSchema>) {
     chassis: input.chassis || null,
     engine: input.engine || null,
     weather: WEATHERS.find((w) => w === input.weather) ?? null,
-    air_temp: numberOrNull(input.air_temp),
-    track_temp: numberOrNull(input.track_temp),
+    air_temp: input.air_temp,
+    track_temp: input.track_temp,
     date: input.date,
     notes: input.notes || null,
     sectors_count: Math.min(10, Math.max(0, Math.trunc(Number(input.sectors_count) || 0))),
@@ -122,21 +146,6 @@ export async function createSession(raw: SessionFormInput): Promise<ActionResult
 }
 
 // Mismos límites que la base de datos (sessions_temps_range), con mensaje claro.
-const temperature = (label: string, min: number, max: number) =>
-  z
-    .string()
-    .trim()
-    .optional()
-    .transform((v, ctx) => {
-      if (!v) return null;
-      const n = Number(v.replace(",", "."));
-      if (!Number.isFinite(n) || n < min || n > max) {
-        ctx.addIssue({ code: "custom", message: `${label}: escribe un valor entre ${min} y ${max} °C.` });
-        return z.NEVER;
-      }
-      return Math.round(n * 10) / 10;
-    });
-
 const conditionsSchema = z.object({
   weather: z.string().optional(),
   air_temp: temperature("Temperatura del aire", -60, 80),
@@ -162,6 +171,32 @@ export async function saveConditions(
   if (error || !data?.length) return fail("No se pudieron guardar las condiciones.");
 
   revalidatePath("/");
+  revalidatePath(`/sessions/${sessionId}`);
+  return OK;
+}
+
+/** Presión objetivo en caliente de la sesión (null = sin objetivo). */
+export async function setTargetPressure(
+  sessionId: string,
+  value: number | null,
+  unit: "bar" | "psi",
+): Promise<ActionResult> {
+  if (!id.safeParse(sessionId).success) return fail("Sesión no válida.");
+  if (unit !== "bar" && unit !== "psi") return fail("Unidad no válida.");
+  const max = unit === "bar" ? 10 : 100;
+  if (value !== null && (typeof value !== "number" || !Number.isFinite(value) || value <= 0 || value > max)) {
+    return fail(`El objetivo debe estar entre 0 y ${max} ${unit}.`);
+  }
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("sessions")
+    .update({
+      target_pressure: value === null ? null : Math.round(value * 100) / 100,
+      target_pressure_unit: value === null ? null : unit,
+    })
+    .eq("id", sessionId)
+    .select("id");
+  if (error || !data?.length) return fail("No se pudo guardar la presión objetivo.");
   revalidatePath(`/sessions/${sessionId}`);
   return OK;
 }
@@ -222,7 +257,8 @@ export async function duplicateSession(sessionId: string): Promise<ActionResult>
     .from("sessions")
     .insert({
       user_id: user.id,
-      name: `${source.name} (copia)`.slice(0, 120),
+      // Por caracteres, no por unidades de UTF-16: así no se parte un emoji.
+      name: Array.from(`${source.name} (copia)`).slice(0, 120).join(""),
       modality: source.modality,
       session_type: source.session_type,
       category: source.category,
@@ -238,6 +274,10 @@ export async function duplicateSession(sessionId: string): Promise<ActionResult>
       track_temp: source.track_temp,
       sectors_count: source.sectors_count,
       notes: source.notes,
+      // Solo si la sesión tiene objetivo: así duplicar no depende de esas columnas.
+      ...(source.target_pressure != null && source.target_pressure_unit
+        ? { target_pressure: source.target_pressure, target_pressure_unit: source.target_pressure_unit }
+        : {}),
     })
     .select("id")
     .single();
@@ -339,8 +379,13 @@ export async function toggleSessionPublic(input: {
     update = { is_public: true, public_slug: slug };
   }
 
-  const { error } = await supabase.from("sessions").update(update).eq("id", input.session_id);
-  if (error) return fail("No se pudo cambiar la visibilidad.");
+  const { data: changed, error } = await supabase
+    .from("sessions")
+    .update(update)
+    .eq("id", input.session_id)
+    .select("id");
+  // Sin filas: la sesión no existe o no es tuya. Antes respondía OK igualmente.
+  if (error || !changed?.length) return fail("No se pudo cambiar la visibilidad.");
   revalidatePath(`/sessions/${input.session_id}`);
   return OK;
 }
