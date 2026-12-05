@@ -8,7 +8,10 @@ import { Input, Label, Textarea } from "@/components/ui/input";
 import { Notice } from "@/components/ui/notice";
 import { Segmented } from "@/components/ui/segmented";
 import { enqueuePit } from "@/lib/outbox";
+import { Readings } from "./pit-readings";
 import {
+  balanceReading,
+  wheelReading,
   COMMENTS_MAX,
   DAMAGE_NOTES_MAX,
   DAMAGE_PARTS,
@@ -92,6 +95,16 @@ export function PitStopDialog({
       document.body.style.overflow = overflow;
     };
   }, [onClose]);
+
+  // Lo que se lleva escrito, en números, para la lectura en directo.
+  const live: Tyres = {};
+  for (const w of WHEELS) {
+    for (const f of WHEEL_FIELDS) {
+      const v = parseDecimal(tyres[w][f]);
+      if (typeof v === "number") (live[w] ??= {})[f] = v;
+    }
+  }
+  const hasTemps = WHEELS.some((w) => wheelReading(live[w]).length > 0);
 
   function setTyre(w: Wheel, f: WheelField, value: string) {
     setTyres((t) => ({ ...t, [w]: { ...t[w], [f]: value } }));
@@ -283,9 +296,17 @@ export function PitStopDialog({
                     )}
                     {numberInput(w, "p", `Presión`, unit)}
                   </div>
+                  {/* Se lee en directo mientras se apuntan las temperaturas. */}
+                  <Readings items={wheelReading(live[w])} className="mt-1.5" />
                 </fieldset>
               ))}
             </div>
+            <Readings items={balanceReading(live)} />
+            {hasTemps ? (
+              <p className="text-[11px] text-muted/80">
+                Lectura orientativa: depende del neumático, del circuito y del estilo del piloto.
+              </p>
+            ) : null}
           </section>
 
           <section className="grid gap-2">

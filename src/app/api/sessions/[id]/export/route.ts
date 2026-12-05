@@ -18,8 +18,11 @@ import {
 } from "@/lib/stats";
 import type { Lap, LapEvent, LapSector, Session, Setup } from "@/lib/supabase/types";
 import {
+  balanceReading,
   fromRow,
+  pitTotals,
   tempOrder,
+  wheelReading,
   WHEEL_FIELDS,
   WHEEL_SHORT,
   WHEELS,
@@ -69,7 +72,11 @@ async function buildResponse(id: string, template: ArrayBuffer | null) {
 
   const [{ data: laps }, { data: events }, { data: setup }, { data: pitRows }] = await Promise.all([
     supabase.from("laps").select("*").eq("session_id", id).order("lap_number", { ascending: true }),
-    supabase.from("events").select("*").eq("session_id", id).order("elapsed_ms", { ascending: true }),
+    supabase
+      .from("events")
+      .select("*")
+      .eq("session_id", id)
+      .order("elapsed_ms", { ascending: true }),
     supabase.from("setups").select("*").eq("session_id", id).maybeSingle(),
     supabase.from("pit_stops").select("*").eq("session_id", id),
   ]);
@@ -104,7 +111,7 @@ async function buildResponse(id: string, template: ArrayBuffer | null) {
 
   let buffer: ExcelJS.Buffer;
   try {
-    buildSummarySheet(wb, session, lapList, eventList);
+    buildSummarySheet(wb, session, lapList, eventList, [...pitStops.values()]);
     buildLapsSheet(wb, lapList, sectorsList, session.sectors_count);
     if (session.sectors_count > 0) buildSectorsSheet(wb, sectorsList, session.sectors_count);
     buildStintsSheet(wb, lapList, eventList);
@@ -134,7 +141,13 @@ async function buildResponse(id: string, template: ArrayBuffer | null) {
   });
 }
 
-function buildSummarySheet(wb: ExcelJS.Workbook, session: Session, laps: Lap[], events: LapEvent[]) {
+function buildSummarySheet(
+  wb: ExcelJS.Workbook,
+  session: Session,
+  laps: Lap[],
+  events: LapEvent[],
+  stops: PitStopData[],
+) {
   const sheet = wb.addWorksheet("Resumen");
   sheet.columns = [
     { header: "Campo", key: "k", width: 26 },
@@ -190,11 +203,22 @@ function buildSummarySheet(wb: ExcelJS.Workbook, session: Session, laps: Lap[], 
 
   const pitTotal = totalPitTimeMs(events);
   if (pitTotal > 0) addTime("Tiempo total en boxes", pitTotal);
+  if (stops.length > 0) {
+    const totals = pitTotals(stops);
+    sheet.addRow({ k: "Gasolina añadida (L)", v: totals.fuelL });
+    sheet.addRow({ k: "Cambios de ruedas", v: totals.tyreChanges });
+    sheet.addRow({ k: "Paradas con daños", v: totals.damaged });
+  }
 
   styleHeader(sheet);
 }
 
-function buildLapsSheet(wb: ExcelJS.Workbook, laps: Lap[], sectors: LapSector[], sectorsCount: number) {
+function buildLapsSheet(
+  wb: ExcelJS.Workbook,
+  laps: Lap[],
+  sectors: LapSector[],
+  sectorsCount: number,
+) {
   const sheet = wb.addWorksheet("Tiempos");
   const columns: { header: string; key: string; width: number }[] = [
     { header: "Vuelta", key: "n", width: 10 },
@@ -202,7 +226,8 @@ function buildLapsSheet(wb: ExcelJS.Workbook, laps: Lap[], sectors: LapSector[],
     { header: "Delta mejor (s)", key: "delta", width: 16 },
     { header: "Acumulado", key: "tot", width: 14 },
   ];
-  for (let i = 1; i <= sectorsCount; i++) columns.push({ header: `S${i}`, key: `s${i}`, width: 12 });
+  for (let i = 1; i <= sectorsCount; i++)
+    columns.push({ header: `S${i}`, key: `s${i}`, width: 12 });
   columns.push(
     { header: "Estado de pista", key: "state", width: 22 },
     { header: "Notas", key: "notes", width: 40 },
@@ -337,7 +362,11 @@ function buildPitSheet(wb: ExcelJS.Workbook, events: LapEvent[], stops: Map<stri
   const labels = { in: "int", mid: "med", out: "ext", p: "presión" } as const;
   for (const w of WHEELS) {
     for (const f of [...tempOrder("fr"), "p" as const]) {
-      columns.push({ header: `${WHEEL_SHORT[w]} ${labels[f]}`, key: `${w}_${f}`, width: f === "p" ? 11 : 8 });
+      columns.push({
+        header: `${WHEEL_SHORT[w]} ${labels[f]}`,
+        key: `${w}_${f}`,
+        width: f === "p" ? 11 : 8,
+      });
     }
   }
   columns.push(
@@ -346,6 +375,7 @@ function buildPitSheet(wb: ExcelJS.Workbook, events: LapEvent[], stops: Map<stri
     { header: "Qué daños", key: "dn", width: 30 },
     { header: "Gasolina (L)", key: "f", width: 12 },
     { header: "Ruedas nuevas", key: "t", width: 13 },
+    { header: "Lectura de neumáticos (orientativa)", key: "r", width: 60 },
   );
   sheet.columns = columns;
   for (const ev of events) {
@@ -360,8 +390,17 @@ function buildPitSheet(wb: ExcelJS.Workbook, events: LapEvent[], stops: Map<stri
       dn: p.damageNotes ?? "",
       f: p.fuelAddedL ?? "",
       t: p.tyresChanged ? "Sí" : "No",
+      r: [
+        ...WHEELS.flatMap((w) =>
+          wheelReading(p.tyres[w])
+            .filter((x) => x.tone === "warning")
+            .map((x) => `${WHEEL_SHORT[w]}: ${x.text}`),
+        ),
+        ...balanceReading(p.tyres).map((x) => x.text),
+      ].join(" · "),
     };
-    for (const w of WHEELS) for (const f of WHEEL_FIELDS) values[`${w}_${f}`] = p.tyres[w]?.[f] ?? "";
+    for (const w of WHEELS)
+      for (const f of WHEEL_FIELDS) values[`${w}_${f}`] = p.tyres[w]?.[f] ?? "";
     sheet.addRow(values).getCell("e").numFmt = TIME_FORMAT;
   }
   styleHeader(sheet);

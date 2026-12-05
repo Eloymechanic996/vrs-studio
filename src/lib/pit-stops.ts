@@ -130,3 +130,108 @@ export function pitSummary(p: PitStopData): string {
 export function numberToField(n: number | undefined | null): string {
   return n === undefined || n === null ? "" : String(n).replace(".", ",");
 }
+
+// ---------------------------------------------------------------------------
+// Lectura de neumáticos. Reglas orientativas de pista: con caída negativa el
+// interior trabaja algo más caliente que el exterior; el centro dice si la
+// presión está alta (centro caliente) o baja (centro frío).
+// ---------------------------------------------------------------------------
+
+export type Tone = "success" | "warning" | "info";
+export interface Reading {
+  tone: Tone;
+  text: string;
+}
+
+/** Interior más caliente que el exterior hasta esto: caída normal. */
+export const CAMBER_MAX_DIFF = 12;
+/** Exterior más caliente que el interior a partir de esto: falta caída. */
+export const CAMBER_MIN_DIFF = -3;
+/** Centro frente a la media de los bordes. */
+export const PRESSURE_DIFF = 4;
+
+const deg = (n: number) => `${fmt(Math.abs(Math.round(n * 10) / 10))} °C`;
+
+/** Qué dicen las temperaturas de una rueda. Vacío si no hay datos suficientes. */
+export function wheelReading(d: WheelData | undefined): Reading[] {
+  if (!d) return [];
+  const out: Reading[] = [];
+  if (d.in !== undefined && d.out !== undefined) {
+    const diff = d.in - d.out;
+    if (diff > CAMBER_MAX_DIFF) {
+      out.push({ tone: "warning", text: `Interior ${deg(diff)} más caliente: demasiada caída` });
+    } else if (diff < CAMBER_MIN_DIFF) {
+      out.push({ tone: "warning", text: `Exterior ${deg(diff)} más caliente: le falta caída` });
+    } else {
+      out.push({ tone: "success", text: "Caída correcta" });
+    }
+  }
+  if (d.mid !== undefined && d.in !== undefined && d.out !== undefined) {
+    const m = d.mid - (d.in + d.out) / 2;
+    if (m > PRESSURE_DIFF)
+      out.push({ tone: "warning", text: `Centro ${deg(m)} más caliente: presión alta` });
+    else if (m < -PRESSURE_DIFF)
+      out.push({ tone: "warning", text: `Centro ${deg(m)} más frío: presión baja` });
+    else out.push({ tone: "success", text: "Presión equilibrada" });
+  }
+  return out;
+}
+
+/** Media de las temperaturas apuntadas de una rueda (null si no hay ninguna). */
+export function wheelAvg(d: WheelData | undefined): number | null {
+  const t = [d?.in, d?.mid, d?.out].filter((v): v is number => v !== undefined);
+  return t.length ? t.reduce((a, b) => a + b, 0) / t.length : null;
+}
+
+const avgOf = (list: (number | null)[]) => {
+  const v = list.filter((x): x is number => x !== null);
+  return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
+};
+
+/** Reparto de temperatura delante/detrás e izquierda/derecha. */
+export function balanceReading(t: Tyres): Reading[] {
+  const out: Reading[] = [];
+  const front = avgOf([wheelAvg(t.fl), wheelAvg(t.fr)]);
+  const rear = avgOf([wheelAvg(t.rl), wheelAvg(t.rr)]);
+  if (front !== null && rear !== null && Math.abs(front - rear) >= 8) {
+    out.push({
+      tone: "info",
+      text:
+        front > rear
+          ? `Delante ${deg(front - rear)} más caliente que detrás (tendencia a subvirar)`
+          : `Detrás ${deg(rear - front)} más caliente que delante (tendencia a sobrevirar)`,
+    });
+  }
+  const left = avgOf([wheelAvg(t.fl), wheelAvg(t.rl)]);
+  const right = avgOf([wheelAvg(t.fr), wheelAvg(t.rr)]);
+  if (left !== null && right !== null && Math.abs(left - right) >= 8) {
+    out.push({
+      tone: "info",
+      text: `Lado ${left > right ? "izquierdo" : "derecho"} ${deg(left - right)} más caliente (normal si el circuito gira más hacia el ${left > right ? "derecho" : "izquierdo"})`,
+    });
+  }
+  return out;
+}
+
+/** Totales de la sesión para el resumen de Stints. */
+export function pitTotals(stops: PitStopData[]) {
+  return {
+    fuelL: Math.round(stops.reduce((a, p) => a + (p.fuelAddedL ?? 0), 0) * 10) / 10,
+    tyreChanges: stops.filter((p) => p.tyresChanged).length,
+    damaged: stops.filter((p) => p.damage).length,
+  };
+}
+
+/** Diferencia con la parada anterior ("+3 °C", "−0,05"). null si falta alguno de los dos datos. */
+export function delta(
+  now: number | null | undefined,
+  before: number | null | undefined,
+): number | null {
+  if (now === null || now === undefined || before === null || before === undefined) return null;
+  return Math.round((now - before) * 100) / 100;
+}
+
+export function formatSigned(n: number, digits = 1): string {
+  const r = n.toLocaleString("es-ES", { maximumFractionDigits: digits, minimumFractionDigits: 0 });
+  return n > 0 ? `+${r}` : n < 0 ? r.replace("-", "−") : "±0";
+}

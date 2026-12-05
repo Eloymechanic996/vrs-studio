@@ -128,7 +128,7 @@ export function SessionWorkspace({
       </div>
       {show("stints") ? (
         <div className={panel("stints")}>
-          <StintsTab laps={lapData.laps} events={eventData.events} />
+          <StintsTab laps={lapData.laps} events={eventData.events} pitStops={pitData.stops} />
         </div>
       ) : null}
       {show("events") ? (

@@ -7,22 +7,39 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { computeStints, consistencyLabel, totalPitTimeMs, type Stint } from "@/lib/stats";
 import type { Lap, LapEvent } from "@/lib/supabase/types";
 import { formatLapTime } from "@/lib/utils";
+import { pitTotals, type PitStopData } from "@/lib/pit-stops";
+import { PitStopsCard, stopsInOrder } from "./pit-stops-card";
 
-export function StintsTab({ laps, events }: { laps: Lap[]; events: LapEvent[] }) {
+export function StintsTab({
+  laps,
+  events,
+  pitStops,
+}: {
+  laps: Lap[];
+  events: LapEvent[];
+  pitStops: Map<string, PitStopData>;
+}) {
   const stints = computeStints(laps, events);
   const totalPit = totalPitTimeMs(events);
+  const stops = stopsInOrder(events, pitStops);
+  const totals = pitTotals(stops.map((s) => s.data));
 
   if (stints.length === 0) {
     return (
-      <Card>
-        <CardContent className="py-12 text-center text-sm text-muted">
-          Sin vueltas suficientes para detectar stints.
-        </CardContent>
-      </Card>
+      <div className="flex flex-col gap-4">
+        <Card>
+          <CardContent className="py-12 text-center text-sm text-muted">
+            Sin vueltas suficientes para detectar stints.
+          </CardContent>
+        </Card>
+        <PitStopsCard stops={stops} />
+      </div>
     );
   }
 
-  const fastest = stints.reduce((a, b) => ((a.bestMs ?? Infinity) <= (b.bestMs ?? Infinity) ? a : b));
+  const fastest = stints.reduce((a, b) =>
+    (a.bestMs ?? Infinity) <= (b.bestMs ?? Infinity) ? a : b,
+  );
 
   return (
     <div className="flex flex-col gap-4">
@@ -46,11 +63,27 @@ export function StintsTab({ laps, events }: { laps: Lap[]; events: LapEvent[] })
           />
           <StatCell
             label="Mejor stint"
-            value={fastest.bestMs !== null ? `#${fastest.index} · ${formatLapTime(fastest.bestMs)}` : "—"}
+            value={
+              fastest.bestMs !== null ? `#${fastest.index} · ${formatLapTime(fastest.bestMs)}` : "—"
+            }
             size="base"
           />
+          {stops.length > 0 ? (
+            <>
+              <StatCell
+                label="Gasolina añadida"
+                value={totals.fuelL > 0 ? `${totals.fuelL.toLocaleString("es-ES")} L` : "—"}
+                size="base"
+              />
+              <StatCell label="Cambios de ruedas" value={String(totals.tyreChanges)} size="base" />
+              <StatCell label="Paradas con daños" value={String(totals.damaged)} size="base" />
+              <StatCell label="Fichas de boxes" value={String(stops.length)} size="base" />
+            </>
+          ) : null}
         </CardContent>
       </Card>
+
+      <PitStopsCard stops={stops} />
 
       <div className="grid gap-3 md:grid-cols-2">
         {stints.map((s) => (
