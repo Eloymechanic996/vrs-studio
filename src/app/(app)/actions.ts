@@ -472,6 +472,7 @@ async function verifyCurrentPassword(
   return OK;
 }
 
+/** Cambia la contraseña y cierra la sesión en los demás dispositivos (este sigue dentro). */
 export async function changePassword(currentPassword: string, password: string): Promise<ActionResult> {
   if (typeof password !== "string" || password.length < 8) {
     return fail("La contraseña nueva debe tener al menos 8 caracteres.");
@@ -484,6 +485,14 @@ export async function changePassword(currentPassword: string, password: string):
   if (!check.ok) return check;
   const { error } = await supabase.auth.updateUser({ password });
   if (error) return fail("No se pudo cambiar la contraseña. Prueba con otra diferente.");
+  // Supabase ya revoca las otras sesiones al cambiar la contraseña; esto lo asegura
+  // aunque esa opción del proyecto cambie algún día.
+  const out = await supabase.auth.signOut({ scope: "others" });
+  if (out.error) {
+    return fail(
+      "La contraseña se ha cambiado, pero no se pudo cerrar la sesión en los demás dispositivos. Usa «Cerrar sesión en todos».",
+    );
+  }
   return OK;
 }
 

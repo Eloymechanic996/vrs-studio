@@ -166,7 +166,10 @@ export function SettingsPanel({
           setPassword("");
           setCurrentPassword("");
           setPasswordError(null);
-          toast({ message: "Contraseña actualizada.", tone: "success" });
+          toast({
+            message: "Contraseña actualizada. Los demás dispositivos tendrán que volver a entrar.",
+            tone: "success",
+          });
         } else {
           setPasswordError(result.error);
         }
@@ -410,6 +413,9 @@ export function SettingsPanel({
                   onChange={(e) => setPassword(e.target.value)}
                 />
               </Field>
+              <p className="text-xs text-muted">
+                Al cambiarla se cierra la sesión en tus demás dispositivos. En este sigues dentro.
+              </p>
               {passwordError ? <Notice tone="error">{passwordError}</Notice> : null}
               <Button type="submit" variant="secondary" disabled={pending} className="self-start">
                 <KeyRound className="h-4 w-4" />
