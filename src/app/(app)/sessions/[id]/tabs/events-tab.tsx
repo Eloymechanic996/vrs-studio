@@ -13,7 +13,7 @@ import { Notice } from "@/components/ui/notice";
 import type { Stopwatch } from "@/hooks/use-stopwatch";
 import { useUndoableDelete } from "@/hooks/use-undoable-delete";
 import { EVENT_TYPE_LABELS, EVENT_TYPES } from "@/lib/labels";
-import { enqueue, removeOp, retryOp } from "@/lib/outbox";
+import { dropPitOps, enqueue, removeOp, retryOp } from "@/lib/outbox";
 import { totalElapsed } from "@/lib/stopwatch";
 import type { EventType, Lap, LapEvent, Session } from "@/lib/supabase/types";
 import { cn, formatLapTime, parseLapTime } from "@/lib/utils";
@@ -57,6 +57,8 @@ export function EventsTab({
   const [pitFor, setPitFor] = useState<LapEvent | null>(null);
 
   const { hidden, remove } = useUndoableDelete(async (eventId) => {
+    // Su ficha de boxes sin enviar ya no tiene dónde ir.
+    dropPitOps((id) => id === eventId);
     const result = await deleteEvent(session.id, eventId).catch(() => null);
     if (!result?.ok) {
       toast({

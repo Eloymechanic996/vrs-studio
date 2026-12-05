@@ -34,7 +34,57 @@ import {
 } from "@/lib/pit-stops";
 
 const UNIT_KEY = "vrs:pit-pressure-unit";
+/** Borrador por parada: si la ficha se cierra sin guardar (toque fuera, Atrás, recarga), no se pierde. */
+const DRAFT_PREFIX = "vrs:pit-draft:";
 type TyreText = Record<Wheel, Record<WheelField, string>>;
+
+interface Draft {
+  comments: string;
+  tyres: TyreText;
+  unit: PressureUnit;
+  damage: boolean;
+  damageNotes: string;
+  fuel: string;
+  tyresChanged: boolean;
+}
+
+function fromData(initial: PitStopData | null, unit: PressureUnit): Draft {
+  const tyres = {} as TyreText;
+  for (const w of WHEELS) {
+    tyres[w] = {} as Record<WheelField, string>;
+    for (const f of WHEEL_FIELDS) tyres[w][f] = numberToField(initial?.tyres[w]?.[f]);
+  }
+  return {
+    comments: initial?.driverComments ?? "",
+    tyres,
+    unit: initial?.pressureUnit ?? unit,
+    damage: initial?.damage ?? false,
+    damageNotes: initial?.damageNotes ?? "",
+    fuel: numberToField(initial?.fuelAddedL),
+    tyresChanged: initial?.tyresChanged ?? false,
+  };
+}
+
+function readDraft(eventId: string): Draft | null {
+  try {
+    const d = JSON.parse(localStorage.getItem(DRAFT_PREFIX + eventId) ?? "null");
+    if (!d || typeof d !== "object" || !d.tyres || typeof d.comments !== "string") return null;
+    for (const w of WHEELS)
+      for (const f of WHEEL_FIELDS) if (typeof d.tyres[w]?.[f] !== "string") return null;
+    return d as Draft;
+  } catch {
+    return null;
+  }
+}
+
+function writeDraft(eventId: string, draft: Draft | null) {
+  try {
+    if (draft) localStorage.setItem(DRAFT_PREFIX + eventId, JSON.stringify(draft));
+    else localStorage.removeItem(DRAFT_PREFIX + eventId);
+  } catch {
+    // Sin almacenamiento no hay borrador; la ficha funciona igual.
+  }
+}
 
 function readUnit(): PressureUnit {
   try {
@@ -66,21 +116,38 @@ export function PitStopDialog({
 }) {
   const toast = useToast();
   const formRef = useRef<HTMLFormElement>(null);
-  const [comments, setComments] = useState(initial?.driverComments ?? "");
-  const [tyres, setTyres] = useState<TyreText>(() => {
-    const t = {} as TyreText;
-    for (const w of WHEELS) {
-      t[w] = {} as Record<WheelField, string>;
-      for (const f of WHEEL_FIELDS) t[w][f] = numberToField(initial?.tyres[w]?.[f]);
-    }
-    return t;
-  });
-  const [unit, setUnit] = useState<PressureUnit>(() => initial?.pressureUnit ?? readUnit());
-  const [damage, setDamage] = useState(initial?.damage ?? false);
-  const [damageNotes, setDamageNotes] = useState(initial?.damageNotes ?? "");
-  const [fuel, setFuel] = useState(numberToField(initial?.fuelAddedL));
-  const [tyresChanged, setTyresChanged] = useState(initial?.tyresChanged ?? false);
+  // Lo guardado (o vacío) y, si quedó algo sin guardar la otra vez, el borrador.
+  const [base] = useState(() => fromData(initial, readUnit()));
+  const [restored, setRestored] = useState(() => readDraft(eventId));
+  const start = restored ?? base;
+  const [comments, setComments] = useState(start.comments);
+  const [tyres, setTyres] = useState<TyreText>(start.tyres);
+  const [unit, setUnit] = useState<PressureUnit>(start.unit);
+  const [damage, setDamage] = useState(start.damage);
+  const [damageNotes, setDamageNotes] = useState(start.damageNotes);
+  const [fuel, setFuel] = useState(start.fuel);
+  const [tyresChanged, setTyresChanged] = useState(start.tyresChanged);
   const [error, setError] = useState<string | null>(null);
+
+  const current: Draft = { comments, tyres, unit, damage, damageNotes, fuel, tyresChanged };
+  const snapshot = JSON.stringify(current);
+  const baseSnapshot = JSON.stringify(base);
+  useEffect(() => {
+    // Cada cambio queda como borrador; si se vuelve a lo guardado, el borrador sobra.
+    writeDraft(eventId, snapshot === baseSnapshot ? null : (JSON.parse(snapshot) as Draft));
+  }, [eventId, snapshot, baseSnapshot]);
+
+  function discardDraft() {
+    setComments(base.comments);
+    setTyres(base.tyres);
+    setUnit(base.unit);
+    setDamage(base.damage);
+    setDamageNotes(base.damageNotes);
+    setFuel(base.fuel);
+    setTyresChanged(base.tyresChanged);
+    setRestored(null);
+    setError(null);
+  }
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -184,6 +251,7 @@ export function PitStopDialog({
       createdAt: new Date().toISOString(),
       ...data,
     });
+    writeDraft(eventId, null);
     toast({ message: "Parada guardada", tone: "success", duration: 1800 });
     onClose();
     if (thenPitOut) onPitOut?.();
@@ -238,7 +306,7 @@ export function PitStopDialog({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Cerrar sin guardar"
+            aria-label="Cerrar (lo escrito queda como borrador)"
             className="grid h-10 w-10 shrink-0 place-items-center rounded-md text-muted hover:bg-surface-hover hover:text-foreground"
           >
             <X className="h-5 w-5" />
@@ -246,6 +314,18 @@ export function PitStopDialog({
         </header>
 
         <div className="grid gap-5 overflow-y-auto overscroll-contain px-4 py-4">
+          {restored ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-info/40 bg-info/10 px-3 py-2 text-xs">
+              <span>Borrador recuperado: la última vez se cerró sin guardar.</span>
+              <button
+                type="button"
+                onClick={discardDraft}
+                className="min-h-8 font-medium underline pointer-coarse:min-h-10"
+              >
+                Descartar borrador
+              </button>
+            </div>
+          ) : null}
           <section className="grid gap-1.5">
             <Label htmlFor="pit-comments">Comentarios del piloto</Label>
             <Textarea

@@ -38,7 +38,7 @@ export function stopsInOrder(events: LapEvent[], pitStops: Map<string, PitStopDa
     });
 }
 
-export function PitStopsCard({ stops }: { stops: Stop[] }) {
+export function PitStopsCard({ stops, stintCount }: { stops: Stop[]; stintCount: number }) {
   if (stops.length === 0) return null;
   return (
     <Card>
@@ -55,14 +55,27 @@ export function PitStopsCard({ stops }: { stops: Stop[] }) {
       </CardHeader>
       <CardContent className="grid gap-3 md:grid-cols-2">
         {stops.map((s, i) => (
-          <StopView key={s.event.id} stop={s} previous={stops[i - 1]?.data ?? null} />
+          <StopView
+            key={s.event.id}
+            stop={s}
+            previous={stops[i - 1]?.data ?? null}
+            stintCount={stintCount}
+          />
         ))}
       </CardContent>
     </Card>
   );
 }
 
-function StopView({ stop, previous }: { stop: Stop; previous: PitStopData | null }) {
+function StopView({
+  stop,
+  previous,
+  stintCount,
+}: {
+  stop: Stop;
+  previous: PitStopData | null;
+  stintCount: number;
+}) {
   const { data, event } = stop;
   const temps = WHEELS.flatMap((w) =>
     tempOrder(w).flatMap((f) => (data.tyres[w]?.[f] !== undefined ? [data.tyres[w]![f]!] : [])),
@@ -89,8 +102,10 @@ function StopView({ stop, previous }: { stop: Stop; previous: PitStopData | null
       <div className="flex flex-wrap items-center gap-1.5">
         <span className="font-semibold">Parada {stop.number}</span>
         <span className="text-xs text-muted">
-          vuelta {event.lap_number ?? "—"} · {formatLapTime(event.elapsed_ms)} · antes del stint #
-          {stop.number + 1}
+          vuelta {event.lap_number ?? "—"} · {formatLapTime(event.elapsed_ms)}
+          {stop.number < stintCount
+            ? ` · antes del stint #${stop.number + 1}`
+            : " · sin salida de boxes"}
         </span>
       </div>
       <div className="mt-1.5 flex flex-wrap gap-1.5">

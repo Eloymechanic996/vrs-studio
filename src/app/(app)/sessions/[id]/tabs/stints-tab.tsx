@@ -32,7 +32,7 @@ export function StintsTab({
             Sin vueltas suficientes para detectar stints.
           </CardContent>
         </Card>
-        <PitStopsCard stops={stops} />
+        <PitStopsCard stops={stops} stintCount={stints.length} />
       </div>
     );
   }
@@ -83,7 +83,7 @@ export function StintsTab({
         </CardContent>
       </Card>
 
-      <PitStopsCard stops={stops} />
+      <PitStopsCard stops={stops} stintCount={stints.length} />
 
       <div className="grid gap-3 md:grid-cols-2">
         {stints.map((s) => (

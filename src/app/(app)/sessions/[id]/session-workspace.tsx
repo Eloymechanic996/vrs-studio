@@ -8,7 +8,14 @@ import { StatCell } from "@/components/stat-cell";
 import { useSettings } from "@/components/settings-provider";
 import { useStopwatch } from "@/hooks/use-stopwatch";
 import { WEATHER_LABELS } from "@/lib/labels";
-import { mergeEvents, mergeLaps, mergePitStops, pruneSynced, useOutbox } from "@/lib/outbox";
+import {
+  dropPitOps,
+  mergeEvents,
+  mergeLaps,
+  mergePitStops,
+  pruneSynced,
+  useOutbox,
+} from "@/lib/outbox";
 import type { PitStopData } from "@/lib/pit-stops";
 import { computeLapStats, consistencyLabel } from "@/lib/stats";
 import type { Lap, LapEvent, LapSector, Session, Setup } from "@/lib/supabase/types";
@@ -72,6 +79,13 @@ export function SessionWorkspace({
   useEffect(() => {
     pruneSynced(new Set([...serverLaps.map((l) => l.id), ...serverEvents.map((e) => e.id)]));
   }, [serverLaps, serverEvents]);
+
+  // Una ficha que ya falló y cuyo Pit In no existe (se borró en otro dispositivo) se descarta.
+  useEffect(() => {
+    const known = new Set(eventData.events.map((e) => e.id));
+    const failed = [...pitData.failed.keys()];
+    if (failed.some((id) => !known.has(id))) dropPitOps((id) => failed.includes(id) && !known.has(id));
+  }, [eventData.events, pitData.failed]);
 
   const stopwatch = useStopwatch(
     session.id,

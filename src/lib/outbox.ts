@@ -130,6 +130,15 @@ export function enqueuePit(op: PitOp) {
   void flushOutbox();
 }
 
+/**
+ * Fichas que ya no pueden enviarse porque su Pit In se ha borrado (aquí o en
+ * otro dispositivo): sin esto se quedarían para siempre en "Enviando".
+ */
+export function dropPitOps(isOrphan: (eventId: string) => boolean) {
+  const stale = (o: OutboxOp) => o.kind === "pit" && !o.synced && isOrphan(o.eventId);
+  if (read().some(stale)) mutate((list) => list.filter((o) => !stale(o)));
+}
+
 export function removeOp(id: string) {
   // Quitar un Pit In sin enviar se lleva también su ficha de parada.
   mutate((list) => list.filter((op) => op.id !== id && !(op.kind === "pit" && op.eventId === id)));
