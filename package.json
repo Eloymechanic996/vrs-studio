@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "e2e": "node tests/e2e/run.cjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.10.3",
@@ -36,6 +37,7 @@
     "eslint": "^9",
     "eslint-config-next": "^16.4.5",
     "png-to-ico": "^3.0.1",
+    "puppeteer-core": "^24.10.0",
     "serwist": "^9.5.11",
     "tailwindcss": "^4",
     "typescript": "^5",

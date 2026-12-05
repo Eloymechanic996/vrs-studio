@@ -15,6 +15,8 @@ const eslintConfig = defineConfig([
     // Service worker generado por Serwist en el build.
     "public/sw.js",
     "public/swe-worker-*.js",
+    // Scripts de pruebas de navegador (Node, CommonJS).
+    "tests/e2e/**",
   ]),
 ]);
 
