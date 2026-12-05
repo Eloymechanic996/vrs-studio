@@ -106,7 +106,7 @@ const check = (n, ok, d = "") => { checks.push(!!ok); console.log(ok ? "ok   " :
     await tap(/^\+ Alerón delantero$/);
     await page.tap("#pit-fuel");
     await page.keyboard.type("5,5");
-    await tap(/^Sí, nuevas$/);
+    await tap(/^Sí$/);
     await sleep(200);
     await page.screenshot({ path: path.join(OUT, "touch-ficha-2.png") });
     await tap(/^Guardar y Pit Out$/);

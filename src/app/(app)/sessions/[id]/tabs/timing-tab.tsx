@@ -77,7 +77,7 @@ import {
 import { StartLights } from "./start-lights";
 import { PitStopDialog } from "./pit-stop-dialog";
 import { HoldToUnlock } from "./hold-to-unlock";
-import { previousWithPressures, targetFromSession, type PitStopData } from "@/lib/pit-stops";
+import { pitTyreContext, previousWithPressures, type PitStopData, type TyreSet } from "@/lib/pit-stops";
 
 const QUICK_EVENTS: {
   type: EventType;
@@ -144,6 +144,7 @@ export function TimingTab({
   stopwatch,
   active,
   pitStops,
+  tyreSets,
   events,
   removeLap,
 }: {
@@ -155,6 +156,7 @@ export function TimingTab({
   stopwatch: Stopwatch;
   active: boolean;
   pitStops: Map<string, PitStopData>;
+  tyreSets: TyreSet[];
   events: LapEvent[];
   /** Borrar con Deshacer (lo lleva la sesión, para que el resumen y Stints cuadren). */
   removeLap: (id: string, message: string) => void;
@@ -860,7 +862,8 @@ export function TimingTab({
           eventId={pitStop.eventId}
           lapNumber={pitStop.lapNumber}
           initial={pitStops.get(pitStop.eventId) ?? null}
-          target={targetFromSession(session)}
+          tyreSets={tyreSets}
+          {...pitTyreContext(events, pitStops, tyreSets, pitStop.eventId)}
           previous={previousWithPressures(events, pitStops, pitStop.eventId, pitStop.atMs)}
           onClose={() => setPitStop(null)}
           onPitOut={

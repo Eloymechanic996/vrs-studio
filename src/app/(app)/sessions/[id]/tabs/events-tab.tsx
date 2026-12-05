@@ -20,9 +20,10 @@ import { cn, formatLapTime, newId, parseLapTime } from "@/lib/utils";
 import {
   hasContent,
   pitSummary,
+  pitTyreContext,
   previousWithPressures,
-  targetFromSession,
   type PitStopData,
+  type TyreSet,
 } from "@/lib/pit-stops";
 import { PitStopDialog } from "./pit-stop-dialog";
 
@@ -41,6 +42,7 @@ export function EventsTab({
   laps,
   stopwatch,
   pitStops,
+  tyreSets,
   pendingPitIds,
   failedPits,
 }: {
@@ -50,6 +52,7 @@ export function EventsTab({
   laps: Lap[];
   stopwatch: Stopwatch;
   pitStops: Map<string, PitStopData>;
+  tyreSets: TyreSet[];
   pendingPitIds: Set<string>;
   failedPits: Map<string, { opId: string; error: string }>;
 }) {
@@ -207,6 +210,7 @@ export function EventsTab({
                         {ev.event_type === "Pit In" ? (
                           <PitSummaryLine
                             stop={pitStops.get(ev.id)}
+                            setName={tyreSets.find((t) => t.id === pitStops.get(ev.id)?.tyreSetId)?.name ?? null}
                             pending={pendingPitIds.has(ev.id)}
                             failed={failedPits.get(ev.id)}
                           />
@@ -260,7 +264,8 @@ export function EventsTab({
           eventId={pitFor.id}
           lapNumber={pitFor.lap_number}
           initial={pitStops.get(pitFor.id) ?? null}
-          target={targetFromSession(session)}
+          tyreSets={tyreSets}
+          {...pitTyreContext(events, pitStops, tyreSets, pitFor.id)}
           previous={previousWithPressures(events, pitStops, pitFor.id, pitFor.elapsed_ms)}
           onClose={() => setPitFor(null)}
         />
@@ -271,10 +276,12 @@ export function EventsTab({
 
 function PitSummaryLine({
   stop,
+  setName,
   pending,
   failed,
 }: {
   stop: PitStopData | undefined;
+  setName: string | null;
   pending: boolean;
   failed: { opId: string; error: string } | undefined;
 }) {
@@ -303,7 +310,7 @@ function PitSummaryLine({
       {pending ? (
         <Clock className="mr-1 inline h-3 w-3 align-[-2px]" aria-label="Pendiente de enviar" />
       ) : null}
-      {pitSummary(stop)}
+      {pitSummary(stop, setName)}
     </p>
   );
 }

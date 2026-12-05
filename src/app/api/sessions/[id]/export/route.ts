@@ -71,7 +71,7 @@ async function buildResponse(id: string, template: ArrayBuffer | null) {
   const { data: session } = await supabase.from("sessions").select("*").eq("id", id).maybeSingle();
   if (!session) return NextResponse.json({ error: "No encontrada" }, { status: 404 });
 
-  const [{ data: laps }, { data: events }, { data: setup }, { data: pitRows }] = await Promise.all([
+  const [{ data: laps }, { data: events }, { data: setup }, { data: pitRows }, { data: tyreSetRows }] = await Promise.all([
     supabase.from("laps").select("*").eq("session_id", id).order("lap_number", { ascending: true }),
     supabase
       .from("events")
@@ -80,8 +80,10 @@ async function buildResponse(id: string, template: ArrayBuffer | null) {
       .order("elapsed_ms", { ascending: true }),
     supabase.from("setups").select("*").eq("session_id", id).maybeSingle(),
     supabase.from("pit_stops").select("*").eq("session_id", id),
+    supabase.from("tyre_sets").select("id, name").eq("session_id", id),
   ]);
   const pitStops = new Map((pitRows ?? []).map((r) => [r.event_id, fromRow(r)]));
+  const setNames = new Map((tyreSetRows ?? []).map((t) => [t.id, t.name]));
 
   const lapList = laps ?? [];
   const eventList = events ?? [];
@@ -113,7 +115,7 @@ async function buildResponse(id: string, template: ArrayBuffer | null) {
     if (session.sectors_count > 0) buildSectorsSheet(wb, sectorsList, session.sectors_count);
     buildStintsSheet(wb, lapList, eventList);
     buildEventsSheet(wb, eventList);
-    if (pitStops.size > 0) buildPitSheet(wb, eventList, pitStops);
+    if (pitStops.size > 0) buildPitSheet(wb, eventList, pitStops, setNames);
     buildSetupSheet(wb, setup);
     buffer = await wb.xlsx.writeBuffer();
   } catch {
@@ -349,7 +351,12 @@ function buildEventsSheet(wb: ExcelJS.Workbook, events: LapEvent[]) {
   styleHeader(sheet);
 }
 
-function buildPitSheet(wb: ExcelJS.Workbook, events: LapEvent[], stops: Map<string, PitStopData>) {
+function buildPitSheet(
+  wb: ExcelJS.Workbook,
+  events: LapEvent[],
+  stops: Map<string, PitStopData>,
+  setNames: Map<string, string>,
+) {
   const sheet = wb.addWorksheet("Boxes");
   const columns: { header: string; key: string; width: number }[] = [
     { header: "Vuelta", key: "n", width: 9 },
@@ -371,7 +378,8 @@ function buildPitSheet(wb: ExcelJS.Workbook, events: LapEvent[], stops: Map<stri
     { header: "Daños", key: "d", width: 8 },
     { header: "Qué daños", key: "dn", width: 30 },
     { header: "Gasolina (L)", key: "f", width: 12 },
-    { header: "Ruedas nuevas", key: "t", width: 13 },
+    { header: "Cambio de ruedas", key: "t", width: 13 },
+    { header: "Juego montado", key: "ts", width: 16 },
     { header: "Lectura de neumáticos (orientativa)", key: "r", width: 60 },
   );
   sheet.columns = columns;
@@ -387,6 +395,7 @@ function buildPitSheet(wb: ExcelJS.Workbook, events: LapEvent[], stops: Map<stri
       dn: p.damageNotes ?? "",
       f: p.fuelAddedL ?? "",
       t: p.tyresChanged ? "Sí" : "No",
+      ts: p.tyresChanged && p.tyreSetId ? (setNames.get(p.tyreSetId) ?? "") : "",
       r: [
         ...WHEELS.flatMap((w) =>
           wheelReading(p.tyres[w])

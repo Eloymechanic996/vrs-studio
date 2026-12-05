@@ -1,70 +1,92 @@
-// Lecciones del curso básico (/curso). Para poner un vídeo en una lección:
+// Lecciones del curso básico (/curso): los 5 episodios de «VRS Studio · La serie».
+// Para cambiar un vídeo:
+// - Archivo propio: `src` con la ruta del .mp4 (los de `public/curso/`).
 // - YouTube: `youtube` con el id del vídeo (lo que va tras «v=» en el enlace).
-// - Archivo propio: `src` con la dirección del .mp4.
-// Mientras una lección no tenga vídeo, se muestra «Vídeo en preparación».
+// Sin ninguno de los dos se muestra «Vídeo en preparación».
 export type Lesson = {
   slug: string;
   title: string;
   summary: string;
+  /** Duración en segundos (para mostrarla). */
+  seconds?: number;
   steps: string[];
   youtube?: string;
   src?: string;
 };
 
+/** 91 → «1:31» */
+export function lessonDuration(l: Lesson): string | null {
+  if (!l.seconds) return null;
+  return `${Math.floor(l.seconds / 60)}:${String(l.seconds % 60).padStart(2, "0")}`;
+}
+
 export const LESSONS: Lesson[] = [
   {
-    slug: "empezar",
-    title: "Crear la cuenta e instalar la app",
-    summary: "Regístrate con tu correo y añade VRS Studio a la pantalla de inicio del móvil.",
+    slug: "tu-cuenta",
+    title: "Tu cuenta",
+    summary: "Crear la cuenta, entrar y recuperar la contraseña. E instalar la app en el móvil.",
+    seconds: 91,
+    src: "/curso/ep01-tu-cuenta.mp4",
     steps: [
-      "Entra en «Crear cuenta», pon tu correo y una contraseña y confirma el correo.",
-      "En el iPhone: botón Compartir de Safari → «Añadir a pantalla de inicio».",
-      "En Android: menú de Chrome → «Instalar aplicación».",
-      "Instalada se abre a pantalla completa y funciona aunque se vaya la cobertura.",
+      "Entra en «Crear cuenta», pon tu correo y una contraseña, o usa «Continuar con Google».",
+      "La próxima vez que abras la app entras directamente con tus datos.",
+      "¿Has olvidado la contraseña? Pon tu correo y te llegará un enlace para recuperarla.",
+      "El aviso «Instalar VRS Studio» la añade al móvil o al ordenador para abrirla más rápido y usarla sin conexión.",
     ],
   },
   {
-    slug: "sesion",
-    title: "Crear una sesión",
-    summary: "Cada tanda, entreno o carrera es una sesión con su circuito, piloto y condiciones.",
+    slug: "hazla-tuya",
+    title: "Hazla tuya",
+    summary: "Configuración: colores de la app, estilo del cronómetro y tu cuenta.",
+    seconds: 56,
+    src: "/curso/ep02-hazla-tuya.mp4",
     steps: [
-      "Pulsa «Nueva sesión» y elige la modalidad (karting, monoplazas, rally…).",
-      "Rellena el circuito, el piloto, el tipo (libres, clasificación, carrera…) y el clima.",
-      "Si el circuito tiene sectores, indica cuántos para cronometrarlos.",
-      "Puedes duplicar una sesión anterior para no volver a escribirlo todo.",
+      "Tema: oscuro, claro, automático o «Sol directo», con el máximo contraste para usarla a pleno sol.",
+      "Estilo: Racing, Lo-fi, Aviación, Retro, Verde británico, Neón… El cambio se aplica al momento.",
+      "Cronómetro: estilo del reloj, semáforo de salida, tiempo mínimo por vuelta, pantalla siempre encendida y vibración al marcar.",
+      "Cuenta: cambia tu correo o tu contraseña, cierra sesión en todos tus dispositivos, descarga tus datos o borra la cuenta.",
     ],
   },
   {
-    slug: "cronometrar",
-    title: "Cronometrar vueltas",
-    summary: "El cronómetro de pista: vueltas, sectores, estado de pista y vista horizontal.",
+    slug: "primera-sesion",
+    title: "Primera sesión en pista",
+    summary: "Creamos una sesión y sacamos el cronómetro: vueltas, boxes y tiempos a mano.",
+    seconds: 89,
+    src: "/curso/ep03-primera-sesion.mp4",
     steps: [
-      "Pulsa «Iniciar» cuando el coche pase por meta y «Vuelta» en cada paso.",
-      "Si te equivocas, pulsa «Deshacer» en el aviso que sale tras marcar.",
-      "Cambia el estado de pista (bandera amarilla, safety car…) para marcar las vueltas afectadas.",
-      "Gira el móvil: verás los botones grandes, y el candado evita toques sin querer.",
+      "Pulsa «Nueva sesión», elige «Hoy en pista» y rellena modalidad, tipo, circuito y piloto.",
+      "Arriba tienes las pestañas: Tiempos, Stints, Eventos, Setup y Avanzado.",
+      "Pulsa «Iniciar» al pasar por meta y «Vuelta» en cada paso. Cada vuelta aparece en la lista y el resumen se actualiza.",
+      "Pit In abre la ficha de boxes: presiones y temperaturas, estado del coche, gasolina y cambio de ruedas.",
+      "En «Manual» metes los tiempos uno a uno o pegas una lista entera de golpe.",
+      "El reloj tiene varios estilos: clásico, pizarra de boxes, cronógrafo…",
     ],
   },
   {
-    slug: "boxes",
-    title: "Eventos y paradas en boxes",
-    summary: "Apunta Pit In, Pit Out y la ficha de boxes con presiones, temperaturas y gasolina.",
+    slug: "stints-eventos-setup",
+    title: "Stints, eventos y setup",
+    summary: "Todo lo que pasa en una sesión, más allá del tiempo.",
+    seconds: 106,
+    src: "/curso/ep04-stints-eventos-setup.mp4",
     steps: [
-      "Usa los botones rápidos (Pit In, Pit Out…) mientras cronometras.",
-      "En la ficha de la parada apunta presiones y temperaturas de cada rueda.",
-      "Fija una presión objetivo en caliente y la app te dice cuánto subir o bajar.",
-      "Copia las presiones de la parada anterior con un toque.",
+      "Stints: cada tanda entre paradas, con su mejor vuelta, media y consistencia.",
+      "Juegos de ruedas: créalos en Stints con su presión objetivo, elige con cuál sales y, al cambiar ruedas en boxes, cuál montas.",
+      "Eventos: paradas, banderas y safety car, con la ficha de cada parada.",
+      "Setup: apunta los reglajes. En karting, dirección, eje trasero y motor; en rally, tren delantero, trasero y motor.",
+      "Si preparas la sesión otro día, cuando llegue pulsa «Estoy en pista hoy».",
     ],
   },
   {
-    slug: "analizar",
-    title: "Analizar, comparar y compartir",
-    summary: "Stints, consistencia, consumo, comparación entre sesiones y resumen para el equipo.",
+    slug: "compara",
+    title: "Compara tus sesiones",
+    summary: "Condiciones de pista, comparación entre dos sesiones y evolución de tiempos.",
+    seconds: 79,
+    src: "/curso/ep05-compara.mp4",
     steps: [
-      "En «Stints» verás las tandas entre paradas, la consistencia y el consumo de gasolina.",
-      "La vuelta teórica suma tus mejores sectores.",
-      "«Comparar» enfrenta dos sesiones: tiempos, sectores y boxes.",
-      "«Compartir» manda el resumen por WhatsApp o crea un enlace público de solo lectura.",
+      "Las sesiones preparadas salen en «Próximas sesiones»; el resto, en el historial.",
+      "Si la sesión es de hoy, te pide las condiciones: clima y temperatura del aire y de la pista.",
+      "Pulsa «Comparar» y elige la sesión A y la sesión B.",
+      "Verás la diferencia en mejor vuelta, media y consistencia, la evolución de tiempos y la comparación vuelta a vuelta.",
     ],
   },
 ];

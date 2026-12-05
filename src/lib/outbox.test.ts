@@ -62,6 +62,7 @@ function pitOp(id: string, eventId: string, fuel: number, error?: string) {
     damageNotes: null,
     fuelAddedL: fuel,
     tyresChanged: false,
+    tyreSetId: null,
     error,
   };
 }
@@ -146,5 +147,44 @@ describe("datos rechazados", () => {
     discardFailed();
     const ids = JSON.parse(store.get("vrs:outbox:v1") ?? "[]").map((o: { id: string }) => o.id);
     expect(ids).toEqual(["P1", "S1"]);
+  });
+});
+
+describe("juegos de ruedas en la cola", () => {
+  it("lo último guardado manda y solo hay un juego de salida", async () => {
+    const { mergeTyreSets } = await import("./outbox");
+    const server = [
+      { id: "a", name: "A", target: null, isStart: true, createdAt: "2026-12-05T10:00:00Z" },
+      { id: "b", name: "B", target: null, isStart: false, createdAt: "2026-12-05T10:01:00Z" },
+    ];
+    const op = (id: string, tyreSetId: string, name: string, isStart: boolean) => ({
+      kind: "tyreSet" as const,
+      id,
+      sessionId: "s",
+      createdAt: "2026-12-05T10:02:00Z",
+      tyreSetId,
+      name,
+      targetPressure: 0.95,
+      targetUnit: "bar" as const,
+      isStart,
+    });
+    const merged = mergeTyreSets(server, [op("1", "b", "B2", true), op("2", "c", "C", false)], "s");
+    expect(merged.sets.map((t) => [t.id, t.name, t.isStart])).toEqual([
+      ["a", "A", false],
+      ["b", "B2", true],
+      ["c", "C", false],
+    ]);
+    expect(merged.sets[1].target).toEqual({ value: 0.95, unit: "bar" });
+    expect([...merged.pendingIds]).toEqual(["b", "c"]);
+  });
+
+  it("guardar otra vez un juego pendiente sustituye lo anterior", async () => {
+    const { enqueueTyreSet } = await import("./outbox");
+    store.set("vrs:outbox:v1", "[]");
+    const base = { kind: "tyreSet" as const, sessionId: "s", createdAt: "x", tyreSetId: "t", targetPressure: null, targetUnit: null, isStart: false };
+    enqueueTyreSet({ ...base, id: "o1", name: "Uno" });
+    enqueueTyreSet({ ...base, id: "o2", name: "Dos" });
+    const queue = JSON.parse(store.get("vrs:outbox:v1") ?? "[]");
+    expect(queue.filter((o: { kind: string }) => o.kind === "tyreSet").map((o: { name: string }) => o.name)).toEqual(["Dos"]);
   });
 });

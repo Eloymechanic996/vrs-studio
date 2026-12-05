@@ -17,10 +17,11 @@ import {
   mergeEvents,
   mergeLaps,
   mergePitStops,
+  mergeTyreSets,
   pruneSynced,
   useOutbox,
 } from "@/lib/outbox";
-import type { PitStopData } from "@/lib/pit-stops";
+import type { PitStopData, TyreSet } from "@/lib/pit-stops";
 import { computeLapStats, consistencyLabel } from "@/lib/stats";
 import type { Lap, LapEvent, LapSector, Session, Setup } from "@/lib/supabase/types";
 import { cn, formatLapTime } from "@/lib/utils";
@@ -46,6 +47,7 @@ export function SessionWorkspace({
   setup,
   sectors: serverSectors,
   pitStops: serverPitStops,
+  tyreSets: serverTyreSets,
   copyCandidates,
 }: {
   session: Session;
@@ -54,6 +56,7 @@ export function SessionWorkspace({
   setup: Setup | null;
   sectors: LapSector[];
   pitStops: PitStopData[];
+  tyreSets: TyreSet[];
   copyCandidates: { id: string; name: string; date: string }[];
 }) {
   const [tab, setTab] = useState<TabId>("timing");
@@ -97,6 +100,11 @@ export function SessionWorkspace({
   const pitData = useMemo(
     () => mergePitStops(serverPitStops, queue, session.id),
     [serverPitStops, queue, session.id],
+  );
+
+  const tyreData = useMemo(
+    () => mergeTyreSets(serverTyreSets, queue, session.id),
+    [serverTyreSets, queue, session.id],
   );
 
   useEffect(() => {
@@ -161,13 +169,21 @@ export function SessionWorkspace({
           stopwatch={stopwatch}
           active={tab === "timing"}
           pitStops={pitData.stops}
+          tyreSets={tyreData.sets}
           events={eventData.events}
           removeLap={lapDelete.remove}
         />
       </div>
       {show("stints") ? (
         <div className={panel("stints")}>
-          <StintsTab laps={visibleLaps} events={eventData.events} pitStops={pitData.stops} />
+          <StintsTab
+            sessionId={session.id}
+            laps={visibleLaps}
+            events={eventData.events}
+            pitStops={pitData.stops}
+            tyreSets={tyreData.sets}
+            pendingSetIds={tyreData.pendingIds}
+          />
         </div>
       ) : null}
       {show("events") ? (
@@ -179,6 +195,7 @@ export function SessionWorkspace({
             laps={visibleLaps}
             stopwatch={stopwatch}
             pitStops={pitData.stops}
+            tyreSets={tyreData.sets}
             pendingPitIds={pitData.pendingIds}
             failedPits={pitData.failed}
           />

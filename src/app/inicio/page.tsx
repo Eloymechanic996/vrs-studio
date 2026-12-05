@@ -11,7 +11,7 @@ import {
   Wrench,
 } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
-import { LESSONS } from "@/lib/course";
+import { lessonDuration, LESSONS } from "@/lib/course";
 import { OG_DEFAULTS, SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site";
 
 const TITLE = "VRS Studio · Cronómetro de vueltas y control de competición";
@@ -211,7 +211,7 @@ export default function LandingPage() {
               Curso básico
             </h2>
             <p className="mt-1 text-sm text-muted">
-              {LESSONS.length} lecciones cortas para aprender a usar la app desde cero.
+              {LESSONS.length} vídeos de minuto y medio para aprender a usar la app desde cero.
             </p>
           </div>
           <Link href="/curso" className="inline-flex min-h-10 items-center gap-1 text-sm text-accent hover:underline">
@@ -226,7 +226,10 @@ export default function LandingPage() {
                 href={`/curso#${l.slug}`}
                 className="block h-full rounded-xl border border-border bg-surface/60 p-5 transition-colors hover:bg-surface-hover"
               >
-                <span className="text-xs font-semibold text-accent">Lección {i + 1}</span>
+                <span className="text-xs font-semibold text-accent">
+                  Lección {i + 1}
+                  {lessonDuration(l) ? <span className="font-normal text-muted"> · {lessonDuration(l)}</span> : null}
+                </span>
                 <h3 className="mt-1 font-semibold">{l.title}</h3>
                 <p className="mt-1 text-sm text-muted">{l.summary}</p>
               </Link>

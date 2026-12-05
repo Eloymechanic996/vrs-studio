@@ -32,6 +32,7 @@ describe("resumen para compartir", () => {
           damageNotes: null,
           fuelAddedL: 5.5,
           tyresChanged: false,
+          tyreSetId: null,
         },
       ],
       url: "https://x.app/s/abc",

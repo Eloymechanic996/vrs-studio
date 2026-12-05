@@ -9,7 +9,7 @@ import type {
   LapSector,
   TrackState,
 } from "@/lib/supabase/types";
-import type { PitStopData } from "@/lib/pit-stops";
+import type { PitStopData, PressureUnit, TyreSet } from "@/lib/pit-stops";
 
 /**
  * Cola local de vueltas y eventos. Todo lo que se marca en pista se guarda aquí
@@ -50,7 +50,21 @@ export interface PitOp extends BaseOp, PitStopData {
   kind: "pit";
 }
 
-export type OutboxOp = LapOp | EventOp | PitOp;
+/**
+ * Alta o cambio de un juego de ruedas (nombre, objetivo, si es el de salida).
+ * Va por la cola para poder crearlo en boxes sin cobertura: sale antes que la
+ * ficha que lo monta, porque la cola se envía en orden.
+ */
+export interface TyreSetOp extends BaseOp {
+  kind: "tyreSet";
+  tyreSetId: string;
+  name: string;
+  targetPressure: number | null;
+  targetUnit: PressureUnit | null;
+  isStart: boolean;
+}
+
+export type OutboxOp = LapOp | EventOp | PitOp | TyreSetOp;
 
 const STORAGE_KEY = "vrs:outbox:v1";
 const SYNCED_TTL_MS = 2 * 60 * 1000;
@@ -140,6 +154,22 @@ export function enqueuePit(op: PitOp) {
     op,
   ]);
   void flushOutbox();
+}
+
+/** Guarda un juego de ruedas. Lo pendiente del mismo juego queda sustituido. */
+export function enqueueTyreSet(op: TyreSetOp) {
+  mutate((list) => [
+    ...list.filter(
+      (o) => !(o.kind === "tyreSet" && o.tyreSetId === op.tyreSetId && !o.synced && o.id !== sendingId),
+    ),
+    op,
+  ]);
+  void flushOutbox();
+}
+
+/** Quita de la cola lo pendiente de un juego (al borrarlo). */
+export function dropTyreSetOps(tyreSetId: string) {
+  mutate((list) => list.filter((o) => !(o.kind === "tyreSet" && o.tyreSetId === tyreSetId)));
 }
 
 /**
@@ -242,8 +272,24 @@ async function sendOp(op: OutboxOp) {
         damage_notes: op.damageNotes,
         fuel_added_l: op.fuelAddedL,
         tyres_changed: op.tyresChanged,
+        // Fichas guardadas antes de existir los juegos no lo llevan.
+        tyre_set_id: op.tyresChanged ? (op.tyreSetId ?? null) : null,
       },
       { onConflict: "event_id" },
+    );
+    return error;
+  }
+  if (op.kind === "tyreSet") {
+    const { error } = await supabase.from("tyre_sets").upsert(
+      {
+        id: op.tyreSetId,
+        session_id: op.sessionId,
+        name: op.name,
+        target_pressure: op.targetPressure,
+        target_pressure_unit: op.targetPressure === null ? null : op.targetUnit,
+        is_start: op.isStart,
+      },
+      { onConflict: "id" },
     );
     return error;
   }
@@ -423,6 +469,7 @@ export function mergePitStops(
       damageNotes,
       fuelAddedL,
       tyresChanged,
+      tyreSetId,
     } = op;
     stops.set(eventId, {
       eventId,
@@ -433,10 +480,38 @@ export function mergePitStops(
       damageNotes,
       fuelAddedL,
       tyresChanged,
+      tyreSetId: tyreSetId ?? null,
     });
     if (!op.synced) pendingIds.add(eventId);
     if (op.error) failed.set(eventId, { opId: op.id, error: op.error });
     else failed.delete(eventId);
   }
   return { stops, pendingIds, failed };
+}
+
+/** Juegos de ruedas: lo guardado en este dispositivo manda sobre lo del servidor. */
+export function mergeTyreSets(
+  server: TyreSet[],
+  queue: OutboxOp[],
+  sessionId: string,
+): { sets: TyreSet[]; pendingIds: Set<string> } {
+  const byId = new Map(server.map((t) => [t.id, t]));
+  const pendingIds = new Set<string>();
+  for (const op of queue) {
+    if (op.kind !== "tyreSet" || op.sessionId !== sessionId || op.error) continue;
+    const set: TyreSet = {
+      id: op.tyreSetId,
+      name: op.name,
+      target:
+        op.targetPressure !== null && op.targetUnit ? { value: op.targetPressure, unit: op.targetUnit } : null,
+      isStart: op.isStart,
+      createdAt: byId.get(op.tyreSetId)?.createdAt ?? op.createdAt,
+    };
+    // Solo hay un juego de salida: el último marcado.
+    if (set.isStart) for (const [id, t] of byId) if (t.isStart) byId.set(id, { ...t, isStart: false });
+    byId.set(set.id, set);
+    if (!op.synced) pendingIds.add(set.id);
+  }
+  const sets = [...byId.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  return { sets, pendingIds };
 }

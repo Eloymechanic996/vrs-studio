@@ -175,28 +175,15 @@ export async function saveConditions(
   return OK;
 }
 
-/** Presión objetivo en caliente de la sesión (null = sin objetivo). */
-export async function setTargetPressure(
-  sessionId: string,
-  value: number | null,
-  unit: "bar" | "psi",
-): Promise<ActionResult> {
-  if (!id.safeParse(sessionId).success) return fail("Sesión no válida.");
-  if (unit !== "bar" && unit !== "psi") return fail("Unidad no válida.");
-  const max = unit === "bar" ? 10 : 100;
-  if (value !== null && (typeof value !== "number" || !Number.isFinite(value) || value <= 0 || value > max)) {
-    return fail(`El objetivo debe estar entre 0 y ${max} ${unit}.`);
-  }
+/**
+ * Borra un juego de ruedas. Las fichas que lo montaban se quedan con «cambio de
+ * ruedas» pero sin juego (la base de datos lo pone a null).
+ */
+export async function deleteTyreSet(sessionId: string, tyreSetId: string): Promise<ActionResult> {
+  if (!id.safeParse(sessionId).success || !id.safeParse(tyreSetId).success) return fail("Juego no válido.");
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("sessions")
-    .update({
-      target_pressure: value === null ? null : Math.round(value * 100) / 100,
-      target_pressure_unit: value === null ? null : unit,
-    })
-    .eq("id", sessionId)
-    .select("id");
-  if (error || !data?.length) return fail("No se pudo guardar la presión objetivo.");
+  const { error } = await supabase.from("tyre_sets").delete().eq("id", tyreSetId).eq("session_id", sessionId);
+  if (error) return fail("No se pudo borrar el juego de ruedas.");
   revalidatePath(`/sessions/${sessionId}`);
   return OK;
 }
@@ -274,10 +261,6 @@ export async function duplicateSession(sessionId: string): Promise<ActionResult>
       track_temp: source.track_temp,
       sectors_count: source.sectors_count,
       notes: source.notes,
-      // Solo si la sesión tiene objetivo: así duplicar no depende de esas columnas.
-      ...(source.target_pressure != null && source.target_pressure_unit
-        ? { target_pressure: source.target_pressure, target_pressure_unit: source.target_pressure_unit }
-        : {}),
     })
     .select("id")
     .single();
@@ -292,6 +275,16 @@ export async function duplicateSession(sessionId: string): Promise<ActionResult>
     },
     { onConflict: "session_id" },
   );
+
+  // Los juegos de ruedas (con su objetivo y el de salida) también se copian.
+  const { data: sets } = await supabase
+    .from("tyre_sets")
+    .select("name, target_pressure, target_pressure_unit, is_start")
+    .eq("session_id", sessionId)
+    .order("created_at");
+  if (sets?.length) {
+    await supabase.from("tyre_sets").insert(sets.map((t) => ({ ...t, session_id: created.id })));
+  }
 
   revalidatePath("/");
   redirect(`/sessions/${created.id}`);

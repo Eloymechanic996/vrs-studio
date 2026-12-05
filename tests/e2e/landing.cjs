@@ -47,6 +47,8 @@ const PHONE = { width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, h
     await p.waitForFunction(() => /Lección 5/.test(document.body.innerText), { timeout: 10000 });
     const lessons = await p.evaluate(() => document.querySelectorAll("main section[id]").length);
     check("/curso enseña las 5 lecciones", lessons === 5, `${lessons}`);
+    const vids = await p.evaluate(() => Promise.all([...document.querySelectorAll("main video")].map((v) => new Promise((r) => { if (v.readyState >= 1) return r(v.duration); v.preload = "metadata"; v.onloadedmetadata = () => r(v.duration); v.onerror = () => r(-1); v.load(); setTimeout(() => r(0), 15000); }))));
+    check("/curso tiene los 5 vídeos y cargan", vids.length === 5 && vids.every((d) => d > 50), JSON.stringify(vids.map((d) => Math.round(d))));
     const ov2 = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     check("/curso sin scroll horizontal en móvil", ov2 <= 0, `${ov2}px`);
     await p.goto(`${BASE}/login`, { waitUntil: "networkidle2" });

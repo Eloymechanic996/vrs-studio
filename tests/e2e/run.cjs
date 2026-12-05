@@ -10,7 +10,7 @@
 const path = require("path");
 const { spawnSync } = require("child_process");
 
-const ALL = ["touch", "pit-ideas", "pit-edge", "pit-db", "signout-all", "pw-others", "land-test", "track-tools", "bugfixes", "landing", "audit"];
+const ALL = ["touch", "pit-ideas", "pit-edge", "pit-db", "signout-all", "pw-others", "land-test", "track-tools", "bugfixes", "landing", "tyre-sets", "audit"];
 const args = process.argv.slice(2);
 const base = args.find((a) => /^https?:\/\//.test(a)) || "http://localhost:3100";
 const picked = args.filter((a) => !/^https?:\/\//.test(a));

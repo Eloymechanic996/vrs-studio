@@ -38,7 +38,16 @@ export function stopsInOrder(events: LapEvent[], pitStops: Map<string, PitStopDa
     });
 }
 
-export function PitStopsCard({ stops, stintCount }: { stops: Stop[]; stintCount: number }) {
+export function PitStopsCard({
+  stops,
+  stintCount,
+  setNames = new Map(),
+}: {
+  stops: Stop[];
+  stintCount: number;
+  /** Juego de ruedas → nombre, para decir cuál se monta. */
+  setNames?: Map<string, string>;
+}) {
   if (stops.length === 0) return null;
   return (
     <Card>
@@ -60,6 +69,7 @@ export function PitStopsCard({ stops, stintCount }: { stops: Stop[]; stintCount:
             stop={s}
             previous={stops[i - 1]?.data ?? null}
             stintCount={stintCount}
+            setName={s.data.tyreSetId ? (setNames.get(s.data.tyreSetId) ?? null) : null}
           />
         ))}
       </CardContent>
@@ -71,10 +81,12 @@ function StopView({
   stop,
   previous,
   stintCount,
+  setName,
 }: {
   stop: Stop;
   previous: PitStopData | null;
   stintCount: number;
+  setName: string | null;
 }) {
   const { data, event } = stop;
   const temps = WHEELS.flatMap((w) =>
@@ -114,7 +126,9 @@ function StopView({
             <Fuel className="h-3 w-3" />+{data.fuelAddedL.toLocaleString("es-ES")} L
           </Badge>
         ) : null}
-        {data.tyresChanged ? <Badge variant="success">Ruedas nuevas</Badge> : null}
+        {data.tyresChanged ? (
+          <Badge variant="success">{setName ? `Monta ${setName}` : "Cambio de ruedas"}</Badge>
+        ) : null}
         {data.damage ? (
           <Badge variant="danger">
             {data.damageNotes ? `Daños: ${data.damageNotes}` : "Daños"}
@@ -135,7 +149,7 @@ function StopView({
       ) : null}
       {data.tyresChanged && previous ? (
         <p className="mt-1 text-[11px] text-muted">
-          Con ruedas nuevas, la comparación con la parada anterior es orientativa.
+          Se cambiaron las ruedas: la comparación con la parada anterior es orientativa.
         </p>
       ) : null}
       <Readings items={warnings} className="mt-2" />

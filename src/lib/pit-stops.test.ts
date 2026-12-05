@@ -11,7 +11,10 @@ import {
   pitTotals,
   delta,
   formatSigned,
-  targetFromSession,
+  parseTarget,
+  mountTimeline,
+  pitTyreContext,
+  type TyreSet,
   targetReading,
   previousWithPressures,
   fuelUse,
@@ -29,6 +32,7 @@ const empty: PitStopData = {
   damageNotes: null,
   fuelAddedL: null,
   tyresChanged: false,
+  tyreSetId: null,
 };
 
 describe("parseDecimal", () => {
@@ -70,7 +74,7 @@ describe("ficha", () => {
       damageNotes: "Alerón delantero",
       tyres: { fl: { p: 0.9 }, fr: { p: 0.95 } },
     });
-    expect(s).toBe("+5,5 L · Ruedas nuevas · Daños: Alerón delantero · Presiones 0,9/0,95 bar");
+    expect(s).toBe("+5,5 L · Cambio de ruedas · Daños: Alerón delantero · Presiones 0,9/0,95 bar");
   });
   it("lo exterior queda hacia fuera del coche", () => {
     expect(tempOrder("fl")).toEqual(["out", "mid", "in"]);
@@ -133,14 +137,11 @@ describe("lectura de neumáticos", () => {
 });
 
 describe("presión objetivo", () => {
-  it("lee el objetivo de la sesión", () => {
-    expect(targetFromSession({ target_pressure: "0.95", target_pressure_unit: "bar" })).toEqual({
-      value: 0.95,
-      unit: "bar",
-    });
-    expect(targetFromSession({ target_pressure: null, target_pressure_unit: null })).toBeNull();
-    expect(targetFromSession({})).toBeNull();
-    expect(targetFromSession({ target_pressure: 1, target_pressure_unit: "kpa" })).toBeNull();
+  it("lee el objetivo guardado", () => {
+    expect(parseTarget("0.95", "bar")).toEqual({ value: 0.95, unit: "bar" });
+    expect(parseTarget(null, null)).toBeNull();
+    expect(parseTarget(undefined, undefined)).toBeNull();
+    expect(parseTarget(1, "kpa")).toBeNull();
   });
   it("dice cuánto tocar en frío", () => {
     const t = { value: 0.95, unit: "bar" as const };
@@ -197,5 +198,51 @@ describe("comparar fichas entre sesiones", () => {
     expect(r.wheels.rr).toEqual({ temp: null, p: null });
     expect(commonUnit([a, b, { ...b }])).toBe("psi");
     expect(commonUnit([])).toBe("bar");
+  });
+});
+
+describe("juegos de ruedas", () => {
+  const set = (id: string, isStart = false): TyreSet => ({
+    id,
+    name: id.toUpperCase(),
+    target: null,
+    isStart,
+    createdAt: "2026-12-05T10:00:00Z",
+  });
+  const sets = [set("a", true), set("b"), set("c")];
+  const ev = (id: string, ms: number, type = "Pit In") => ({ id, event_type: type, elapsed_ms: ms });
+  const events = [ev("p1", 100), ev("o1", 150, "Pit Out"), ev("p2", 300), ev("o2", 350, "Pit Out"), ev("p3", 500)];
+  const stops = new Map<string, PitStopData>([
+    ["p1", { ...empty, eventId: "p1", tyresChanged: true, tyreSetId: "b" }],
+    // Sin cambio de ruedas: sigue el mismo juego aunque diga uno.
+    ["p2", { ...empty, eventId: "p2", tyresChanged: false, tyreSetId: "c" }],
+    // Se vuelve a montar el A.
+    ["p3", { ...empty, eventId: "p3", tyresChanged: true, tyreSetId: "a" }],
+  ]);
+
+  it("sigue qué juego lleva el coche en cada tramo", () => {
+    const tl = mountTimeline(events, stops, sets);
+    expect(tl.get(null)).toBe("a");
+    expect(tl.get("p1")).toBe("b");
+    expect(tl.get("p2")).toBe("b");
+    expect(tl.get("p3")).toBe("a");
+  });
+
+  it("la ficha sabe con qué juego entró el coche", () => {
+    expect(pitTyreContext(events, stops, sets, "p1")).toEqual({ mounted: sets[0], firstStint: true });
+    expect(pitTyreContext(events, stops, sets, "p2")).toEqual({ mounted: sets[1], firstStint: false });
+    expect(pitTyreContext(events, stops, sets, "p3").mounted?.id).toBe("b");
+  });
+
+  it("un juego borrado o desconocido no cambia lo montado", () => {
+    const s2 = new Map(stops);
+    s2.set("p1", { ...empty, eventId: "p1", tyresChanged: true, tyreSetId: "borrado" });
+    expect(mountTimeline(events, s2, sets).get("p1")).toBe("a");
+    expect(mountTimeline(events, stops, []).get(null)).toBeNull();
+  });
+
+  it("el resumen dice qué juego se monta", () => {
+    expect(pitSummary({ ...empty, tyresChanged: true }, "Juego B")).toContain("Monta Juego B");
+    expect(pitSummary({ ...empty, tyresChanged: true })).toContain("Cambio de ruedas");
   });
 });

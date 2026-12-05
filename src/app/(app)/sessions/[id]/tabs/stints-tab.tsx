@@ -1,6 +1,6 @@
 "use client";
 
-import { Layers } from "lucide-react";
+import { CircleDot, Layers } from "lucide-react";
 import { StatCell } from "@/components/stat-cell";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -13,19 +13,38 @@ import {
 } from "@/lib/stats";
 import type { Lap, LapEvent } from "@/lib/supabase/types";
 import { formatLapTime } from "@/lib/utils";
-import { fuelUse, pitTotals, type PitStopData } from "@/lib/pit-stops";
+import { fuelUse, mountTimeline, pitTotals, type PitStopData, type TyreSet } from "@/lib/pit-stops";
 import { PitStopsCard, stopsInOrder } from "./pit-stops-card";
+import { targetText, TyreSetsCard } from "./tyre-sets";
 
 export function StintsTab({
+  sessionId,
   laps,
   events,
   pitStops,
+  tyreSets,
+  pendingSetIds,
 }: {
+  sessionId: string;
   laps: Lap[];
   events: LapEvent[];
   pitStops: Map<string, PitStopData>;
+  tyreSets: TyreSet[];
+  pendingSetIds: Set<string>;
 }) {
   const stints = computeStints(laps, events);
+  // Qué juego llevaba cada stint y en qué stints se ha montado cada juego.
+  const timeline = mountTimeline(events, pitStops, tyreSets);
+  const setOf = (st: Stint) => tyreSets.find((t) => t.id === timeline.get(st.openedBy)) ?? null;
+  const usage = new Map<string, number[]>();
+  for (const st of stints) {
+    const t = setOf(st);
+    if (t) usage.set(t.id, [...(usage.get(t.id) ?? []), st.index]);
+  }
+  const setNames = new Map(tyreSets.map((t) => [t.id, t.name]));
+  const setsCard = (
+    <TyreSetsCard sessionId={sessionId} sets={tyreSets} pendingIds={pendingSetIds} usage={usage} />
+  );
   const totalPit = totalPitTimeMs(events);
   const stops = stopsInOrder(events, pitStops);
   const totals = pitTotals(stops.map((s) => s.data));
@@ -45,7 +64,8 @@ export function StintsTab({
             Sin vueltas suficientes para detectar stints.
           </CardContent>
         </Card>
-        <PitStopsCard stops={stops} stintCount={stints.length} />
+        {setsCard}
+        <PitStopsCard stops={stops} stintCount={stints.length} setNames={setNames} />
       </div>
     );
   }
@@ -108,18 +128,20 @@ export function StintsTab({
         </CardContent>
       </Card>
 
-      <PitStopsCard stops={stops} stintCount={stints.length} />
+      {setsCard}
+
+      <PitStopsCard stops={stops} stintCount={stints.length} setNames={setNames} />
 
       <div className="grid gap-3 md:grid-cols-2">
         {stints.map((s) => (
-          <StintCard key={s.index} stint={s} />
+          <StintCard key={s.index} stint={s} tyreSet={setOf(s)} />
         ))}
       </div>
     </div>
   );
 }
 
-function StintCard({ stint }: { stint: Stint }) {
+function StintCard({ stint, tyreSet }: { stint: Stint; tyreSet: TyreSet | null }) {
   const cv =
     stint.laps.length >= MIN_LAPS_FOR_CONSISTENCY &&
     stint.averageMs !== null &&
@@ -144,6 +166,17 @@ function StintCard({ stint }: { stint: Stint }) {
         </div>
       </CardHeader>
       <CardContent className="grid grid-cols-2 gap-3 text-sm">
+        <p className="col-span-2 flex items-center gap-1.5 text-xs text-muted">
+          <CircleDot className="h-3.5 w-3.5" />
+          {tyreSet ? (
+            <>
+              <span className="font-medium text-foreground">{tyreSet.name}</span>· objetivo{" "}
+              {targetText(tyreSet.target)}
+            </>
+          ) : (
+            "Sin juego de ruedas asignado"
+          )}
+        </p>
         <StatCell label="Vueltas" value={String(stint.laps.length)} size="base" />
         <StatCell
           label="Mejor"

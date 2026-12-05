@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 import { RealtimeRefresher } from "@/components/realtime-refresher";
 import { SESSION_TYPE_LABELS, WEATHER_LABELS } from "@/lib/labels";
 import { todayISO, upcomingLabel } from "@/lib/session-dates";
-import { fromRow } from "@/lib/pit-stops";
+import { fromRow, tyreSetFromRow } from "@/lib/pit-stops";
 import { ConditionsCard } from "./conditions-card";
 import { ExportButtons } from "./export-buttons";
 import { SessionWorkspace } from "./session-workspace";
@@ -30,6 +30,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
     { data: setup },
     { data: copyCandidates },
     { data: pitStops },
+    { data: tyreSets },
   ] = await Promise.all([
       supabase
         .from("laps")
@@ -52,6 +53,8 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
         .limit(30),
       // Si la tabla aún no existe (migración sin aplicar), simplemente no hay fichas.
       supabase.from("pit_stops").select("*").eq("session_id", id),
+      // Igual: sin la tabla de juegos de ruedas, la sesión funciona sin ellos.
+      supabase.from("tyre_sets").select("*").eq("session_id", id).order("created_at"),
     ]);
 
   const lapIds = (laps ?? []).map((l) => l.id);
@@ -130,6 +133,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
         setup={setup ?? null}
         sectors={sectors ?? []}
         pitStops={(pitStops ?? []).map(fromRow)}
+        tyreSets={(tyreSets ?? []).map(tyreSetFromRow)}
         copyCandidates={copyCandidates ?? []}
       />
     </div>

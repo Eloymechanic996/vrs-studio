@@ -135,6 +135,7 @@ export type Database = {
           fuel_added_l: number | null
           pressure_unit: string
           session_id: string
+          tyre_set_id: string | null
           tyres: Json
           tyres_changed: boolean
           updated_at: string
@@ -148,6 +149,7 @@ export type Database = {
           fuel_added_l?: number | null
           pressure_unit?: string
           session_id: string
+          tyre_set_id?: string | null
           tyres?: Json
           tyres_changed?: boolean
           updated_at?: string
@@ -161,6 +163,7 @@ export type Database = {
           fuel_added_l?: number | null
           pressure_unit?: string
           session_id?: string
+          tyre_set_id?: string | null
           tyres?: Json
           tyres_changed?: boolean
           updated_at?: string
@@ -178,6 +181,13 @@ export type Database = {
             columns: ["session_id"]
             isOneToOne: false
             referencedRelation: "sessions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pit_stops_tyre_set_id_fkey"
+            columns: ["tyre_set_id"]
+            isOneToOne: false
+            referencedRelation: "tyre_sets"
             referencedColumns: ["id"]
           },
         ]
@@ -237,8 +247,6 @@ export type Database = {
           notes: string | null
           public_slug: string | null
           sectors_count: number
-          target_pressure: number | null
-          target_pressure_unit: string | null
           session_type: Database["public"]["Enums"]["session_type"]
           team: string | null
           track_temp: number | null
@@ -264,8 +272,6 @@ export type Database = {
           notes?: string | null
           public_slug?: string | null
           sectors_count?: number
-          target_pressure?: number | null
-          target_pressure_unit?: string | null
           session_type?: Database["public"]["Enums"]["session_type"]
           team?: string | null
           track_temp?: number | null
@@ -291,8 +297,6 @@ export type Database = {
           notes?: string | null
           public_slug?: string | null
           sectors_count?: number
-          target_pressure?: number | null
-          target_pressure_unit?: string | null
           session_type?: Database["public"]["Enums"]["session_type"]
           team?: string | null
           track_temp?: number | null
@@ -332,6 +336,47 @@ export type Database = {
             foreignKeyName: "setups_session_id_fkey"
             columns: ["session_id"]
             isOneToOne: true
+            referencedRelation: "sessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      tyre_sets: {
+        Row: {
+          created_at: string
+          id: string
+          is_start: boolean
+          name: string
+          session_id: string
+          target_pressure: number | null
+          target_pressure_unit: string | null
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          is_start?: boolean
+          name: string
+          session_id: string
+          target_pressure?: number | null
+          target_pressure_unit?: string | null
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          is_start?: boolean
+          name?: string
+          session_id?: string
+          target_pressure?: number | null
+          target_pressure_unit?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tyre_sets_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: false
             referencedRelation: "sessions"
             referencedColumns: ["id"]
           },

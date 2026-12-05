@@ -147,29 +147,31 @@ export interface Stint {
   decayMsPerLap: number | null;
   /** Duración de la parada que abre este stint. null en el primero. */
   pitInMs: number | null;
+  /** Pit In de la parada que abre este stint. null en el primero. */
+  openedBy: string | null;
 }
 
 /**
  * Empareja Pit In y Pit Out en orden de tiempo. Un Pit In repetido con la
  * parada ya abierta (doble toque) se ignora, y un Pit Out sin Pit In también.
  */
-function pitPairs(events: LapEvent[]): { inMs: number; outMs: number | null }[] {
+function pitPairs(events: LapEvent[]): { inId: string; inMs: number; outMs: number | null }[] {
   const isPit = (type: EventType) => type === "Pit In" || type === "Pit Out";
   const pit = events
     .filter((e) => isPit(e.event_type as EventType))
     .sort((a, b) => a.elapsed_ms - b.elapsed_ms);
 
-  const pairs: { inMs: number; outMs: number | null }[] = [];
-  let open: number | null = null;
+  const pairs: { inId: string; inMs: number; outMs: number | null }[] = [];
+  let open: LapEvent | null = null;
   for (const e of pit) {
     if (e.event_type === "Pit In") {
-      if (open === null) open = e.elapsed_ms;
+      if (open === null) open = e;
     } else if (open !== null) {
-      pairs.push({ inMs: open, outMs: e.elapsed_ms });
+      pairs.push({ inId: open.id, inMs: open.elapsed_ms, outMs: e.elapsed_ms });
       open = null;
     }
   }
-  if (open !== null) pairs.push({ inMs: open, outMs: null });
+  if (open !== null) pairs.push({ inId: open.id, inMs: open.elapsed_ms, outMs: null });
   return pairs;
 }
 
@@ -195,26 +197,29 @@ function linearSlope(points: { x: number; y: number }[]): number | null {
 export function computeStints(laps: Lap[], events: LapEvent[]): Stint[] {
   if (laps.length === 0) return [];
 
-  const ranges: { start: number; end: number; pitInMs: number | null }[] = [];
+  const ranges: { start: number; end: number; pitInMs: number | null; openedBy: string | null }[] = [];
   let cursor = 0;
   let previousPit: number | null = null;
+  let previousId: string | null = null;
   let open = true;
-  for (const { inMs, outMs } of pitPairs(events)) {
+  for (const { inId, inMs, outMs } of pitPairs(events)) {
     if (!open) break;
     ranges.push({
       start: cursor,
       end: outMs ?? Number.POSITIVE_INFINITY,
       pitInMs: previousPit,
+      openedBy: previousId,
     });
     if (outMs === null) {
       open = false;
     } else {
       previousPit = outMs - inMs;
+      previousId = inId;
       cursor = outMs;
     }
   }
   if (open) {
-    ranges.push({ start: cursor, end: Number.POSITIVE_INFINITY, pitInMs: previousPit });
+    ranges.push({ start: cursor, end: Number.POSITIVE_INFINITY, pitInMs: previousPit, openedBy: previousId });
   }
 
   const clean = cleanLapIds(laps);
@@ -241,6 +246,7 @@ export function computeStints(laps: Lap[], events: LapEvent[]): Stint[] {
       stddevMs: stddev,
       decayMsPerLap: decay,
       pitInMs: range.pitInMs,
+      openedBy: range.openedBy,
     });
   }
   return stints;

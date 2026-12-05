@@ -1,17 +1,16 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
-import { Copy, Fuel, LogOut, Target, Wrench, X } from "lucide-react";
-import { setTargetPressure } from "@/app/(app)/actions";
+import { CircleDot, Copy, Fuel, LogOut, Target, Wrench, X } from "lucide-react";
 import { useToast } from "@/components/toast";
 import { Button } from "@/components/ui/button";
-import { Input, Label, Textarea } from "@/components/ui/input";
+import { Input, Label, Select, Textarea } from "@/components/ui/input";
 import { Notice } from "@/components/ui/notice";
 import { Segmented } from "@/components/ui/segmented";
 import { enqueuePit } from "@/lib/outbox";
 import { newId } from "@/lib/utils";
 import { Readings } from "./pit-readings";
+import { nextSetName, parseTargetText, saveTyreSet, tyreSetLabel } from "./tyre-sets";
 import { PitClock, type PitClockProps } from "./pit-clock";
 import {
   balanceReading,
@@ -35,6 +34,7 @@ import {
   type PitStopData,
   type PressureTarget,
   type PressureUnit,
+  type TyreSet,
   type Tyres,
   type Wheel,
   type WheelField,
@@ -53,6 +53,10 @@ interface Draft {
   damageNotes: string;
   fuel: string;
   tyresChanged: boolean;
+  /** Juego que se monta: id, "new" (uno nuevo) o "" (sin elegir). */
+  mountId: string;
+  newName: string;
+  newTarget: string;
 }
 
 function fromData(initial: PitStopData | null, unit: PressureUnit): Draft {
@@ -69,6 +73,9 @@ function fromData(initial: PitStopData | null, unit: PressureUnit): Draft {
     damageNotes: initial?.damageNotes ?? "",
     fuel: numberToField(initial?.fuelAddedL),
     tyresChanged: initial?.tyresChanged ?? false,
+    mountId: initial?.tyreSetId ?? "",
+    newName: "",
+    newTarget: "",
   };
 }
 
@@ -78,7 +85,8 @@ function readDraft(eventId: string): Draft | null {
     if (!d || typeof d !== "object" || !d.tyres || typeof d.comments !== "string") return null;
     for (const w of WHEELS)
       for (const f of WHEEL_FIELDS) if (typeof d.tyres[w]?.[f] !== "string") return null;
-    return d as Draft;
+    // Borradores de antes de los juegos de ruedas no traen estos campos.
+    return { mountId: "", newName: "", newTarget: "", ...d } as Draft;
   } catch {
     return null;
   }
@@ -113,7 +121,9 @@ export function PitStopDialog({
   onClose,
   onPitOut,
   clock,
-  target = null,
+  tyreSets = [],
+  mounted = null,
+  firstStint = false,
   previous = null,
 }: {
   sessionId: string;
@@ -125,13 +135,16 @@ export function PitStopDialog({
   onPitOut?: () => void;
   /** Cronómetro a mano dentro de la ficha (cuando se abre desde Tiempos). */
   clock?: PitClockProps;
-  /** Presión objetivo en caliente de la sesión. */
-  target?: PressureTarget | null;
+  /** Juegos de ruedas de la sesión. */
+  tyreSets?: TyreSet[];
+  /** El juego que llevaba el coche al entrar (el que se mide ahora). */
+  mounted?: TyreSet | null;
+  /** Es la primera parada: el juego que llevaba es el de salida y se puede elegir aquí. */
+  firstStint?: boolean;
   /** Parada anterior con presiones, para copiarlas. */
   previous?: PitStopData | null;
 }) {
   const toast = useToast();
-  const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
   // Lo guardado (o vacío) y, si quedó algo sin guardar la otra vez, el borrador.
   const [base] = useState(() => fromData(initial, readUnit()));
@@ -144,16 +157,27 @@ export function PitStopDialog({
   const [damageNotes, setDamageNotes] = useState(start.damageNotes);
   const [fuel, setFuel] = useState(start.fuel);
   const [tyresChanged, setTyresChanged] = useState(start.tyresChanged);
+  // Si no hay juegos, al cambiar ruedas se propone crear uno.
+  const [mountId, setMountId] = useState(start.mountId || (tyreSets.length === 0 ? "new" : ""));
+  const [newName, setNewName] = useState(start.newName || nextSetName(tyreSets));
+  const [newTarget, setNewTarget] = useState(start.newTarget);
   const [error, setError] = useState<string | null>(null);
-  // El objetivo va en su propia unidad; si aún no hay, en la de la ficha.
-  const [initialTargetText] = useState(() => numberToField(target?.value));
-  const [targetText, setTargetText] = useState(initialTargetText);
-  const targetUnit: PressureUnit = target?.unit ?? unit;
+  // Juego con el que rodaba: en la primera parada se puede elegir (es el de salida).
+  const [runningId, setRunningId] = useState(mounted?.id ?? "");
+  const running = tyreSets.find((t) => t.id === runningId) ?? null;
+  // El objetivo va en la unidad del juego; si aún no tiene, en la de la ficha.
+  const [targetText, setTargetText] = useState(() => numberToField(mounted?.target?.value));
+  const targetUnit: PressureUnit = running?.target?.unit ?? unit;
   const parsedTarget = parseDecimal(targetText);
   const liveTarget: PressureTarget | null =
-    typeof parsedTarget === "number" && parsedTarget > 0
+    running && typeof parsedTarget === "number" && parsedTarget > 0
       ? { value: parsedTarget, unit: targetUnit }
       : null;
+
+  function chooseRunning(id: string) {
+    setRunningId(id);
+    setTargetText(numberToField(tyreSets.find((t) => t.id === id)?.target?.value));
+  }
   const previousHasPressures =
     previous !== null && WHEELS.some((w) => previous.tyres[w]?.p !== undefined);
 
@@ -172,7 +196,18 @@ export function PitStopDialog({
     });
   }
 
-  const current: Draft = { comments, tyres, unit, damage, damageNotes, fuel, tyresChanged };
+  const current: Draft = {
+    comments,
+    tyres,
+    unit,
+    damage,
+    damageNotes,
+    fuel,
+    tyresChanged,
+    mountId: base.mountId === "" && mountId === "new" && tyreSets.length === 0 ? "" : mountId,
+    newName: newName === nextSetName(tyreSets) ? "" : newName,
+    newTarget,
+  };
   const snapshot = JSON.stringify(current);
   const baseSnapshot = JSON.stringify(base);
   useEffect(() => {
@@ -188,6 +223,9 @@ export function PitStopDialog({
     setDamageNotes(base.damageNotes);
     setFuel(base.fuel);
     setTyresChanged(base.tyresChanged);
+    setMountId(base.mountId || (tyreSets.length === 0 ? "new" : ""));
+    setNewName(nextSetName(tyreSets));
+    setNewTarget("");
     setRestored(null);
     setError(null);
   }
@@ -243,7 +281,7 @@ export function PitStopDialog({
     });
   }
 
-  function build(): PitStopData | string {
+  function build(mountedId: string | null): PitStopData | string {
     const parsed: Tyres = {};
     for (const w of WHEELS) {
       for (const f of WHEEL_FIELDS) {
@@ -273,34 +311,44 @@ export function PitStopDialog({
       damageNotes: damage ? damageNotes.trim().slice(0, DAMAGE_NOTES_MAX) || null : null,
       fuelAddedL: fuelValue === null ? null : Math.round(fuelValue * 10) / 10,
       tyresChanged,
+      tyreSetId: tyresChanged ? mountedId : null,
     };
   }
 
   function save(thenPitOut: boolean) {
-    const data = build();
+    // 1) Objetivo del juego con el que rodaba.
+    let runningUpdate: Parameters<typeof saveTyreSet>[1] | null = null;
+    if (running) {
+      const t = parseTargetText(targetText, targetUnit);
+      if (typeof t === "string") return setError(t);
+      const changed = JSON.stringify(t) !== JSON.stringify(running.target);
+      const becomesStart = firstStint && !running.isStart;
+      if (changed || becomesStart) runningUpdate = { ...running, target: t, isStart: running.isStart || becomesStart };
+    }
+    // 2) Juego que se monta, si se cambian las ruedas.
+    let mountedId: string | null = null;
+    let newSet: Parameters<typeof saveTyreSet>[1] | null = null;
+    if (tyresChanged) {
+      if (mountId === "new") {
+        if (!newName.trim()) return setError("Ponle un nombre al juego nuevo.");
+        const t = parseTargetText(newTarget, unit);
+        if (typeof t === "string") return setError(t);
+        newSet = { id: newId(), name: newName, target: t, isStart: false };
+        mountedId = newSet.id;
+      } else if (tyreSets.some((t) => t.id === mountId)) {
+        mountedId = mountId;
+      } else {
+        return setError("Elige qué juego de ruedas montas (o crea uno nuevo).");
+      }
+    }
+    const data = build(mountedId);
     if (typeof data === "string") {
       setError(data);
       return;
     }
-    const targetChanged = targetText.trim() !== initialTargetText;
-    if (targetChanged) {
-      const max = targetUnit === "bar" ? 10 : 100;
-      if (parsedTarget === "invalid" || (parsedTarget !== null && (parsedTarget <= 0 || parsedTarget > max))) {
-        setError(`Revisa la presión objetivo: entre 0 y ${max} ${targetUnit}.`);
-        return;
-      }
-      // El objetivo es de la sesión: se guarda aparte y no frena la ficha.
-      void setTargetPressure(sessionId, parsedTarget, targetUnit)
-        .catch(() => null)
-        .then((r) => {
-          if (r?.ok) router.refresh();
-          else
-            toast({
-              message: r?.error ?? "Sin conexión: la presión objetivo no se ha guardado.",
-              tone: "error",
-            });
-        });
-    }
+    // Los juegos van antes que la ficha en la cola: la ficha los necesita en el servidor.
+    if (runningUpdate) saveTyreSet(sessionId, runningUpdate);
+    if (newSet) saveTyreSet(sessionId, newSet);
     try {
       localStorage.setItem(UNIT_KEY, unit);
     } catch {
@@ -424,23 +472,49 @@ export function PitStopDialog({
               </div>
             </div>
             <div className="flex flex-wrap items-end gap-2">
-              <label className="grid gap-1">
+              <div className="grid gap-1">
                 <span className="flex items-center gap-1 text-[10px] font-medium uppercase tracking-wide text-muted">
-                  <Target className="h-3 w-3" /> Objetivo en caliente
+                  <CircleDot className="h-3 w-3" /> Rodaba con
                 </span>
-                <span className="flex items-center gap-1.5">
-                  <Input
-                    inputMode="decimal"
-                    autoComplete="off"
-                    aria-label={`Presión objetivo en caliente (${targetUnit})`}
-                    value={targetText}
-                    onChange={(e) => setTargetText(e.target.value)}
-                    placeholder="—"
-                    className="h-10 w-20 px-1 text-center tabular"
-                  />
-                  <span className="text-xs text-muted">{targetUnit}</span>
-                </span>
-              </label>
+                {firstStint && tyreSets.length > 0 ? (
+                  <Select
+                    aria-label="Juego de ruedas con el que rodaba (el de salida)"
+                    value={runningId}
+                    onChange={(e) => chooseRunning(e.target.value)}
+                    className="h-10 w-44"
+                  >
+                    <option value="">— sin juego —</option>
+                    {tyreSets.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name}
+                      </option>
+                    ))}
+                  </Select>
+                ) : (
+                  <span className="flex h-10 items-center text-sm">
+                    {running ? running.name : <span className="text-muted">Sin juego</span>}
+                  </span>
+                )}
+              </div>
+              {running ? (
+                <label className="grid gap-1">
+                  <span className="flex items-center gap-1 text-[10px] font-medium uppercase tracking-wide text-muted">
+                    <Target className="h-3 w-3" /> Objetivo en caliente
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <Input
+                      inputMode="decimal"
+                      autoComplete="off"
+                      aria-label={`Presión objetivo en caliente de ${running.name} (${targetUnit})`}
+                      value={targetText}
+                      onChange={(e) => setTargetText(e.target.value)}
+                      placeholder="—"
+                      className="h-10 w-20 px-1 text-center tabular"
+                    />
+                    <span className="text-xs text-muted">{targetUnit}</span>
+                  </span>
+                </label>
+              ) : null}
               {previousHasPressures ? (
                 <Button type="button" variant="outline" size="sm" className="h-10" onClick={copyPrevious}>
                   <Copy className="h-4 w-4" /> Copiar presiones de la parada anterior
@@ -546,10 +620,54 @@ export function PitStopDialog({
                 onChange={(v) => setTyresChanged(v === "yes")}
                 options={[
                   { value: "no", label: "No" },
-                  { value: "yes", label: "Sí, nuevas" },
+                  { value: "yes", label: "Sí" },
                 ]}
               />
             </div>
+            {tyresChanged ? (
+              <div className="grid gap-2 sm:col-span-2">
+                <label className="grid gap-1.5">
+                  <Label>¿Qué juego montas?</Label>
+                  <Select
+                    value={mountId}
+                    onChange={(e) => setMountId(e.target.value)}
+                    aria-label="Juego de ruedas que se monta"
+                  >
+                    {mountId === "" ? <option value="">— elige —</option> : null}
+                    {tyreSets.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {tyreSetLabel(t)}
+                        {t.id === running?.id ? " (el mismo)" : ""}
+                      </option>
+                    ))}
+                    <option value="new">+ Juego nuevo…</option>
+                  </Select>
+                </label>
+                {mountId === "new" ? (
+                  <div className="grid grid-cols-[1fr_auto] gap-2">
+                    <Input
+                      aria-label="Nombre del juego nuevo"
+                      value={newName}
+                      onChange={(e) => setNewName(e.target.value)}
+                      maxLength={40}
+                      placeholder="Nombre del juego"
+                    />
+                    <span className="flex items-center gap-1.5">
+                      <Input
+                        inputMode="decimal"
+                        autoComplete="off"
+                        aria-label={`Presión objetivo en caliente del juego nuevo (${unit})`}
+                        value={newTarget}
+                        onChange={(e) => setNewTarget(e.target.value)}
+                        placeholder="Objetivo"
+                        className="w-24 text-center tabular"
+                      />
+                      <span className="text-xs text-muted">{unit}</span>
+                    </span>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
           </section>
 
           {error ? <Notice tone="error">{error}</Notice> : null}

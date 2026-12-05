@@ -40,6 +40,9 @@ const LAND = { width: 844, height: 390, deviceScaleFactor: 2, isMobile: true, ha
       { event_id: e2, session_id: s2.id, fuel_added_l: 5.4, pressure_unit: "bar", tyres: {} },
     ]);
     if (pr.error) throw new Error("pit_stops: " + pr.error.message);
+    // El coche sale con el «Juego A»: su objetivo es el que se compara en la ficha.
+    const tset = await sb.from("tyre_sets").insert({ session_id: s2.id, name: "Juego A", is_start: true }).select().single();
+    if (tset.error) throw new Error("tyre_sets: " + tset.error.message);
 
     b = await puppeteer.launch({ executablePath: CHROME, headless: true });
     await b.setCookie(...ck(data.session, new URL(BASE).hostname));
@@ -114,11 +117,10 @@ const LAND = { width: 844, height: 390, deviceScaleFactor: 2, isMobile: true, ha
     await p.screenshot({ path: path.join(__dirname, "out", "tools-target.png") });
     await p.evaluate(() => [...document.querySelectorAll("[role=dialog] button")].find((x) => x.textContent.trim() === "Guardar").click());
     let saved = null;
-    for (let i = 0; i < 20; i++) { await sleep(500); const r = await sb.from("sessions").select("*").eq("id", s2.id).single(); if (r.data && "target_pressure" in r.data) { saved = r.data; if (r.data.target_pressure !== null) break; } else break; }
+    for (let i = 0; i < 20; i++) { await sleep(500); const r = await sb.from("tyre_sets").select("*").eq("id", tset.data.id).single(); saved = r.data; if (saved?.target_pressure !== null) break; }
     const ps = await sb.from("pit_stops").select("tyres").eq("event_id", e2).single();
     check("la ficha se guarda con las presiones copiadas", ps.data?.tyres?.fl?.p === 0.9, JSON.stringify(ps.data?.tyres));
-    if (saved) check("el objetivo queda guardado en la sesión", Number(saved.target_pressure) === 0.95 && saved.target_pressure_unit === "bar", `${saved.target_pressure} ${saved.target_pressure_unit}`);
-    else console.log("aviso el objetivo no se guarda: falta la migración target_pressure en esta base de datos");
+    check("el objetivo queda guardado en el juego montado", Number(saved?.target_pressure) === 0.95 && saved?.target_pressure_unit === "bar", `${saved?.target_pressure} ${saved?.target_pressure_unit}`);
 
     // ---- M-184 Consumo en Stints
     await p.goto(`${BASE}/sessions/${s2.id}`, { waitUntil: "networkidle2" }); await sleep(400);

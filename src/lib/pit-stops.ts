@@ -1,4 +1,4 @@
-import type { PitStop } from "@/lib/supabase/types";
+import type { PitStop, TyreSetRow } from "@/lib/supabase/types";
 
 /** Ficha de una parada en boxes, tal y como la usa la app. */
 export const WHEELS = ["fl", "fr", "rl", "rr"] as const;
@@ -59,6 +59,8 @@ export interface PitStopData {
   damageNotes: string | null;
   fuelAddedL: number | null;
   tyresChanged: boolean;
+  /** Juego de ruedas que se monta en esta parada (solo con cambio de ruedas). */
+  tyreSetId: string | null;
 }
 
 /** Número escrito en el móvil: admite coma decimal ("1,25") y espacios. Vacío → null. */
@@ -97,6 +99,7 @@ export function fromRow(row: PitStop): PitStopData {
     damageNotes: row.damage_notes,
     fuelAddedL: row.fuel_added_l === null ? null : Number(row.fuel_added_l),
     tyresChanged: row.tyres_changed,
+    tyreSetId: row.tyre_set_id ?? null,
   };
 }
 
@@ -114,10 +117,10 @@ export function hasContent(p: PitStopData): boolean {
 const fmt = (n: number) => n.toLocaleString("es-ES", { maximumFractionDigits: 2 });
 
 /** Resumen en una línea para la lista de eventos. */
-export function pitSummary(p: PitStopData): string {
+export function pitSummary(p: PitStopData, setName?: string | null): string {
   const parts: string[] = [];
   if (p.fuelAddedL !== null && p.fuelAddedL > 0) parts.push(`+${fmt(p.fuelAddedL)} L`);
-  if (p.tyresChanged) parts.push("Ruedas nuevas");
+  if (p.tyresChanged) parts.push(setName ? `Monta ${setName}` : "Cambio de ruedas");
   if (p.damage) parts.push(p.damageNotes ? `Daños: ${p.damageNotes}` : "Daños");
   const pressures = WHEELS.map((w) => p.tyres[w]?.p).filter((v): v is number => v !== undefined);
   if (pressures.length > 0)
@@ -250,15 +253,84 @@ export interface PressureTarget {
   unit: PressureUnit;
 }
 
-/** Objetivo de la sesión, o null si no tiene (o el dato no sirve). */
-export function targetFromSession(s: {
-  target_pressure?: number | string | null;
-  target_pressure_unit?: string | null;
-}): PressureTarget | null {
-  const v = s.target_pressure === null || s.target_pressure === undefined ? NaN : Number(s.target_pressure);
+/** Objetivo guardado, o null si no hay (o el dato no sirve). */
+export function parseTarget(
+  value: number | string | null | undefined,
+  unit: string | null | undefined,
+): PressureTarget | null {
+  const v = value === null || value === undefined ? NaN : Number(value);
   if (!Number.isFinite(v) || v <= 0) return null;
-  if (s.target_pressure_unit !== "bar" && s.target_pressure_unit !== "psi") return null;
-  return { value: v, unit: s.target_pressure_unit };
+  if (unit !== "bar" && unit !== "psi") return null;
+  return { value: v, unit };
+}
+
+// ---------------------------------------------------------------------------
+// Juegos de ruedas («stints» en la app): cada uno con su presión objetivo
+// ---------------------------------------------------------------------------
+
+export const TYRE_SET_NAME_MAX = 40;
+
+export interface TyreSet {
+  id: string;
+  name: string;
+  target: PressureTarget | null;
+  /** Es el que se monta al empezar la sesión. */
+  isStart: boolean;
+  createdAt: string;
+}
+
+export function tyreSetFromRow(row: TyreSetRow): TyreSet {
+  return {
+    id: row.id,
+    name: row.name,
+    target: parseTarget(row.target_pressure, row.target_pressure_unit),
+    isStart: row.is_start,
+    createdAt: row.created_at,
+  };
+}
+
+/**
+ * Juego montado en cada tramo de la sesión. Clave null = desde la salida; clave
+ * = id del Pit In = lo que lleva el coche al salir de esa parada. Si en una
+ * parada no se cambian las ruedas (o no se dice cuál), sigue el mismo juego.
+ */
+export function mountTimeline(
+  events: { id: string; event_type: string; elapsed_ms: number }[],
+  stops: Map<string, PitStopData>,
+  sets: TyreSet[],
+): Map<string | null, string | null> {
+  const known = new Set(sets.map((s) => s.id));
+  let current = sets.find((s) => s.isStart)?.id ?? null;
+  const out = new Map<string | null, string | null>([[null, current]]);
+  const pitIns = events
+    .filter((e) => e.event_type === "Pit In")
+    .sort((a, b) => a.elapsed_ms - b.elapsed_ms);
+  for (const e of pitIns) {
+    const stop = stops.get(e.id);
+    if (stop?.tyresChanged && stop.tyreSetId && known.has(stop.tyreSetId)) current = stop.tyreSetId;
+    out.set(e.id, current);
+  }
+  return out;
+}
+
+/** El juego que llevaba el coche al entrar en esta parada (el que se mide en caliente). */
+export function mountedBefore(
+  events: { id: string; event_type: string; elapsed_ms: number }[],
+  stops: Map<string, PitStopData>,
+  sets: TyreSet[],
+  eventId: string,
+): TyreSet | null {
+  const timeline = mountTimeline(events, stops, sets);
+  const self = events.find((e) => e.id === eventId);
+  let id = timeline.get(null) ?? null;
+  if (self) {
+    const before = events
+      .filter((e) => e.event_type === "Pit In" && e.id !== eventId && e.elapsed_ms <= self.elapsed_ms)
+      .sort((a, b) => a.elapsed_ms - b.elapsed_ms)
+      .at(-1);
+    if (before) id = timeline.get(before.id) ?? null;
+  }
+  return sets.find((s) => s.id === id) ?? null;
 }
 
 export function convertPressure(value: number, from: PressureUnit, to: PressureUnit): number {
@@ -388,4 +460,18 @@ export function pitAverages(stops: PitStopData[], unit: PressureUnit): PitAverag
 export function commonUnit(stops: PitStopData[]): PressureUnit {
   const psi = stops.filter((s) => s.pressureUnit === "psi").length;
   return psi > stops.length - psi ? "psi" : "bar";
+}
+
+/** Lo que la ficha de una parada necesita saber de los juegos de ruedas. */
+export function pitTyreContext(
+  events: { id: string; event_type: string; elapsed_ms: number }[],
+  stops: Map<string, PitStopData>,
+  sets: TyreSet[],
+  eventId: string,
+): { mounted: TyreSet | null; firstStint: boolean } {
+  const self = events.find((e) => e.id === eventId);
+  const firstStint = !events.some(
+    (e) => e.event_type === "Pit In" && e.id !== eventId && self !== undefined && e.elapsed_ms <= self.elapsed_ms,
+  );
+  return { mounted: mountedBefore(events, stops, sets, eventId), firstStint };
 }

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft, PlayCircle } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
-import { LESSONS, type Lesson } from "@/lib/course";
+import { lessonDuration, LESSONS, type Lesson } from "@/lib/course";
 import { OG_DEFAULTS } from "@/lib/site";
 
 export const metadata: Metadata = {
@@ -81,7 +81,10 @@ export default function CoursePage() {
       <div className="space-y-12">
         {LESSONS.map((l, i) => (
           <section key={l.slug} id={l.slug} className="scroll-mt-6" aria-labelledby={`${l.slug}-t`}>
-            <p className="text-xs font-semibold text-accent">Lección {i + 1}</p>
+            <p className="text-xs font-semibold text-accent">
+              Lección {i + 1}
+              {lessonDuration(l) ? <span className="font-normal text-muted"> · {lessonDuration(l)}</span> : null}
+            </p>
             <h2 id={`${l.slug}-t`} className="mt-1 text-xl font-bold tracking-tight">
               {l.title}
             </h2>
