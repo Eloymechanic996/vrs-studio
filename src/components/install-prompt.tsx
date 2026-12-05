@@ -111,7 +111,7 @@ export function InstallPrompt() {
     <div
       role="dialog"
       aria-label="Instalar VRS Studio"
-      className="fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-50 mx-auto max-w-md sm:left-auto sm:right-4 sm:bottom-4 sm:mx-0"
+      className="fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-50 mx-auto max-w-md sm:left-auto sm:right-4 sm:bottom-4 sm:mx-0 land-phone:hidden"
     >
       <div className="relative rounded-xl border border-accent/30 bg-surface/95 p-4 shadow-lg backdrop-blur">
         <button

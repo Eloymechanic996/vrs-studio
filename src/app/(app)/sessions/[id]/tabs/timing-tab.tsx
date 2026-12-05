@@ -1,9 +1,17 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { useRouter } from "next/navigation";
 import {
   CircleParking,
+  Maximize2,
+  Minimize2,
   Pause,
   PenLine,
   Play,
@@ -26,7 +34,11 @@ import type { Stopwatch } from "@/hooks/use-stopwatch";
 import { useUndoableDelete } from "@/hooks/use-undoable-delete";
 import { TRACK_STATE_LABELS, TRACK_STATES } from "@/lib/labels";
 import { enqueue, enqueueMany, removeOp, type OutboxOp } from "@/lib/outbox";
-import { bestSectorTimes, computeLapStats, theoreticalBestLap } from "@/lib/stats";
+import {
+  bestSectorTimes,
+  computeLapStats,
+  theoreticalBestLap,
+} from "@/lib/stats";
 import {
   applyManualLap,
   markLap,
@@ -38,7 +50,13 @@ import {
   lapElapsed,
   type MarkResult,
 } from "@/lib/stopwatch";
-import type { EventType, Lap, LapSector, Session, TrackState } from "@/lib/supabase/types";
+import type {
+  EventType,
+  Lap,
+  LapSector,
+  Session,
+  TrackState,
+} from "@/lib/supabase/types";
 import { formatLapTime, MAX_LAP_MS } from "@/lib/utils";
 import { EditLapDialog } from "./edit-lap-dialog";
 import { LapTable } from "./lap-table";
@@ -142,7 +160,11 @@ export function TimingTab({
 
   const [trackState, setTrackState] = useState<TrackState>("Green Flag");
   const [note, setNote] = useState("");
-  const storedMode = useSyncExternalStore(subscribeMode, readMode, () => "stopwatch" as Mode);
+  const storedMode = useSyncExternalStore(
+    subscribeMode,
+    readMode,
+    () => "stopwatch" as Mode,
+  );
   // Si no se puede guardar en el navegador, el modo elegido vive en memoria.
   const [modeOverride, setModeOverride] = useState<Mode | null>(null);
   const mode = modeOverride ?? storedMode;
@@ -151,6 +173,19 @@ export function TimingTab({
     saveMode(next);
   }
   const [editingLap, setEditingLap] = useState<Lap | null>(null);
+  /**
+   * Móvil en horizontal: el cronómetro ocupa toda la pantalla (vista compacta).
+   * "Vista completa" la quita hasta que se vuelve a poner el móvil en vertical.
+   */
+  const [compactOff, setCompactOff] = useState(false);
+  useEffect(() => {
+    const portrait = window.matchMedia("(orientation: portrait)");
+    const onChange = () => {
+      if (portrait.matches) setCompactOff(false);
+    };
+    portrait.addEventListener("change", onChange);
+    return () => portrait.removeEventListener("change", onChange);
+  }, []);
   const startLights = useStartLights();
   const [lightsOpen, setLightsOpen] = useState(false);
   /** Parada recién marcada: su ficha se abre sola al pulsar Pit In. */
@@ -172,10 +207,17 @@ export function TimingTab({
     router.refresh();
   });
 
-  const laps = useMemo(() => allLaps.filter((l) => !hidden.has(l.id)), [allLaps, hidden]);
+  const laps = useMemo(
+    () => allLaps.filter((l) => !hidden.has(l.id)),
+    [allLaps, hidden],
+  );
   const lastLap = laps[laps.length - 1];
 
-  function saveLap(lapMs: number, totalMs: number, lapSectors: number[] | null) {
+  function saveLap(
+    lapMs: number,
+    totalMs: number,
+    lapSectors: number[] | null,
+  ) {
     enqueue({
       kind: "lap",
       id: crypto.randomUUID(),
@@ -235,7 +277,11 @@ export function TimingTab({
     // En modo manual, Espacio se escribe en los campos y no marca vueltas.
     // Con el semáforo en pantalla, Espacio tampoco marca vueltas.
     // Con la ficha de boxes abierta, tampoco.
-    editingRef.current = editingLap !== null || mode === "manual" || lightsOpen || pitStop !== null;
+    editingRef.current =
+      editingLap !== null ||
+      mode === "manual" ||
+      lightsOpen ||
+      pitStop !== null;
   }, [editingLap, mode, lightsOpen, pitStop]);
 
   useEffect(() => {
@@ -243,7 +289,10 @@ export function TimingTab({
     function onKey(e: KeyboardEvent) {
       if (e.code !== "Space" || e.repeat || editingRef.current) return;
       const target = e.target;
-      if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) {
+      if (
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement
+      ) {
         return;
       }
       // Un desplegable con el foco (p. ej. tras elegir el estado de pista) no
@@ -289,7 +338,9 @@ export function TimingTab({
     const now = Date.now();
     if (
       (s.runningSince !== null || lapElapsed(s, now) > 0) &&
-      !confirm("¿Parar y poner a cero la vuelta en curso? Las vueltas ya registradas no se borran.")
+      !confirm(
+        "¿Parar y poner a cero la vuelta en curso? Las vueltas ya registradas no se borran.",
+      )
     ) {
       return;
     }
@@ -297,7 +348,11 @@ export function TimingTab({
   }
 
   /** Vueltas escritas a mano (una o una lista pegada), ya validadas. */
-  function addManualLaps(lapTimes: number[], lapTrackState: TrackState, lapNote: string | null) {
+  function addManualLaps(
+    lapTimes: number[],
+    lapTrackState: TrackState,
+    lapNote: string | null,
+  ) {
     const now = Date.now();
     let s = current();
     let lastTotal = lastLap?.total_time_ms ?? 0;
@@ -367,7 +422,8 @@ export function TimingTab({
     buzz();
     // La ficha de boxes que se abre ya confirma el Pit In: sin aviso encima.
     if (type === "Pit In") setPitStop({ eventId, lapNumber, atMs: elapsedMs });
-    else toast({ message: `${type} registrado`, tone: "success", duration: 1800 });
+    else
+      toast({ message: `${type} registrado`, tone: "success", duration: 1800 });
   }
 
   function onDelete(lap: Lap) {
@@ -380,12 +436,17 @@ export function TimingTab({
 
   const stats = computeLapStats(laps);
   const clockStyle = useClockStyle();
-  const recentLaps = useMemo(() => laps.slice(-10).map((l) => l.lap_time_ms), [laps]);
+  const recentLaps = useMemo(
+    () => laps.slice(-10).map((l) => l.lap_time_ms),
+    [laps],
+  );
   const visibleSectors = useMemo(
     () => sectors.filter((s) => !hidden.has(s.lap_id)),
     [sectors, hidden],
   );
-  const bestSectors = useSectors ? bestSectorTimes(visibleSectors, sectorsCount) : [];
+  const bestSectors = useSectors
+    ? bestSectorTimes(visibleSectors, sectorsCount)
+    : [];
   const theoBest = useSectors ? theoreticalBestLap(bestSectors) : null;
 
   const sectorsByLap = useMemo(() => {
@@ -395,13 +456,16 @@ export function TimingTab({
       list.push(s);
       map.set(s.lap_id, list);
     }
-    for (const list of map.values()) list.sort((a, b) => a.sector_number - b.sector_number);
+    for (const list of map.values())
+      list.sort((a, b) => a.sector_number - b.sector_number);
     return map;
   }, [visibleSectors]);
 
   const running = state.runningSince !== null;
   const hasStarted = running || state.accumulated > state.lapMark;
-  const canMark = useSectors ? running || state.accumulated > state.sectorMark : hasStarted;
+  const canMark = useSectors
+    ? running || state.accumulated > state.sectorMark
+    : hasStarted;
   const nextSector = state.pendingSectors.length + 1;
   const markLabel = useSectors
     ? `Sector ${nextSector}/${sectorsCount}${nextSector === sectorsCount ? " (vuelta)" : ""}`
@@ -429,11 +493,24 @@ export function TimingTab({
             onAdd={addManualLaps}
           />
         ) : (
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between gap-3 border-b-0 pb-2">
+          <Card
+            data-compact={compactOff ? "off" : "on"}
+            className="compact:fixed compact:inset-0 compact:z-[45] compact:overflow-y-auto compact:overscroll-contain compact:rounded-none compact:border-0 compact:bg-background compact:shadow-none compact:backdrop-blur-none"
+          >
+            <CardHeader className="flex flex-row items-center justify-between gap-3 border-b-0 pb-2 compact:hidden">
               <CardTitle className="text-xs uppercase tracking-widest text-muted">
                 Cronómetro
               </CardTitle>
+              {compactOff ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="hidden land-phone:inline-flex"
+                  onClick={() => setCompactOff(false)}
+                >
+                  <Maximize2 className="h-4 w-4" /> Vista compacta
+                </Button>
+              ) : null}
               <label className="flex items-center gap-2 text-xs text-muted">
                 <span className="hidden sm:inline">Estilo</span>
                 <Select
@@ -454,86 +531,42 @@ export function TimingTab({
                 </Select>
               </label>
             </CardHeader>
-            <CardContent className="flex flex-col items-center gap-5 pt-2">
-              <StopwatchDisplay
-                state={state}
-                useSectors={useSectors}
-                style={clockStyle}
-                bestMs={stats.bestMs}
-                lastLapMs={lastLap?.lap_time_ms ?? null}
-                lapNumber={(lastLap?.lap_number ?? 0) + 1}
-                recentLaps={recentLaps}
-                sessionName={session.name}
-                driver={session.driver}
-              />
+            <CardContent className="flex flex-col items-center gap-5 pt-2 compact:grid compact:min-h-full compact:grid-cols-2 compact:items-center compact:gap-4 compact:py-3 compact:pl-[max(0.75rem,env(safe-area-inset-left))] compact:pr-[max(0.75rem,env(safe-area-inset-right))]">
+              <div className="flex w-full flex-col items-center gap-5 compact:gap-2">
+                <StopwatchDisplay
+                  state={state}
+                  useSectors={useSectors}
+                  style={clockStyle}
+                  bestMs={stats.bestMs}
+                  lastLapMs={lastLap?.lap_time_ms ?? null}
+                  lapNumber={(lastLap?.lap_number ?? 0) + 1}
+                  recentLaps={recentLaps}
+                  sessionName={session.name}
+                  driver={session.driver}
+                />
 
-              {useSectors && state.pendingSectors.length > 0 ? (
-                <div className="flex flex-wrap justify-center gap-1.5">
-                  {state.pendingSectors.map((s, i) => (
-                    <Badge key={i} variant="info">
-                      S{i + 1}: {formatLapTime(s)}
-                    </Badge>
-                  ))}
-                </div>
-              ) : null}
-
-              <div className="flex w-full max-w-md flex-wrap gap-2">
-                <Button
-                  onClick={toggleRun}
-                  size="xl"
-                  variant={running ? "danger" : "success"}
-                  className="flex-1 min-w-[140px]"
-                >
-                  {running ? (
-                    <>
-                      <Pause className="h-5 w-5" /> Pausar
-                    </>
-                  ) : (
-                    <>
-                      <Play className="h-5 w-5" /> {state.accumulated > 0 ? "Reanudar" : "Iniciar"}
-                    </>
-                  )}
-                </Button>
-                <Button
-                  onClick={mark}
-                  size="xl"
-                  disabled={!canMark}
-                  className="flex-1 min-w-[140px]"
-                >
-                  <Plus className="h-5 w-5" /> {markLabel}
-                </Button>
-                <Button onClick={resetTimer} size="xl" variant="outline" aria-label="Poner a cero">
-                  <RotateCcw className="h-5 w-5" />
-                </Button>
+                {useSectors && state.pendingSectors.length > 0 ? (
+                  <div className="flex flex-wrap justify-center gap-1.5">
+                    {state.pendingSectors.map((s, i) => (
+                      <Badge key={i} variant="info">
+                        S{i + 1}: {formatLapTime(s)}
+                      </Badge>
+                    ))}
+                  </div>
+                ) : null}
               </div>
 
-              <div className="grid w-full max-w-md grid-cols-4 gap-2">
-                {QUICK_EVENTS.map((q) => {
-                  const Icon = q.icon;
-                  return (
-                    <Button
-                      key={q.type}
-                      variant="secondary"
-                      size="sm"
-                      className="h-12 flex-col gap-0.5 px-1"
-                      onClick={() => quickEvent(q.type, q.next)}
-                    >
-                      <Icon className="h-4 w-4" />
-                      {q.label}
-                    </Button>
-                  );
-                })}
-              </div>
-
-              <div className="grid w-full max-w-md gap-3 sm:grid-cols-2">
-                <Field label="Estado de pista">
+              <div className="flex w-full flex-col items-center gap-5 compact:h-full compact:gap-2">
+                {/* Solo en la vista compacta: estado de pista y salir a la vista completa. */}
+                <div className="hidden w-full gap-2 compact:flex">
                   <Select
+                    aria-label="Estado de pista"
                     value={trackState}
                     onChange={(e) => {
                       setTrackState(e.target.value as TrackState);
-                      // Suelta el foco para que el siguiente Espacio marque la vuelta.
                       e.currentTarget.blur();
                     }}
+                    className="h-10 min-w-0 flex-1 py-1 text-sm"
                   >
                     {TRACK_STATES.map((s) => (
                       <option key={s} value={s}>
@@ -541,46 +574,130 @@ export function TimingTab({
                       </option>
                     ))}
                   </Select>
-                </Field>
-                <Field label="Nota de la próxima vuelta">
-                  <Input
-                    value={note}
-                    onChange={(e) => setNote(e.target.value)}
-                    onKeyDown={(e) => {
-                      // Enter o Escape terminan la nota y devuelven el Espacio al cronómetro.
-                      if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur();
-                    }}
-                    placeholder="Opcional · Enter para terminar"
-                    maxLength={500}
-                  />
-                </Field>
-              </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-10 shrink-0"
+                    onClick={() => setCompactOff(true)}
+                  >
+                    <Minimize2 className="h-4 w-4" /> Vista completa
+                  </Button>
+                </div>
 
-              <label className="flex w-full max-w-md cursor-pointer items-center justify-between gap-3 rounded-lg border border-border px-3 py-2.5 text-sm">
-                <span>
-                  <span className="font-medium">Semáforo de salida</span>
-                  <span className="block text-xs text-muted">
-                    5 luces rojas al pulsar Iniciar; el tiempo cuenta al apagarse.
+                <div className="flex w-full max-w-md flex-wrap gap-2 compact:max-w-none compact:flex-1 compact:flex-nowrap">
+                  <Button
+                    onClick={toggleRun}
+                    size="xl"
+                    variant={running ? "danger" : "success"}
+                    className="flex-1 min-w-[140px] compact:h-auto compact:min-h-20 compact:min-w-0 compact:px-3"
+                  >
+                    {running ? (
+                      <>
+                        <Pause className="h-5 w-5" /> Pausar
+                      </>
+                    ) : (
+                      <>
+                        <Play className="h-5 w-5" />{" "}
+                        {state.accumulated > 0 ? "Reanudar" : "Iniciar"}
+                      </>
+                    )}
+                  </Button>
+                  <Button
+                    onClick={mark}
+                    size="xl"
+                    disabled={!canMark}
+                    className="flex-1 min-w-[140px] compact:h-auto compact:min-h-20 compact:min-w-0 compact:px-3"
+                  >
+                    <Plus className="h-5 w-5" /> {markLabel}
+                  </Button>
+                  <Button
+                    onClick={resetTimer}
+                    size="xl"
+                    variant="outline"
+                    aria-label="Poner a cero"
+                    className="compact:h-auto compact:px-4"
+                  >
+                    <RotateCcw className="h-5 w-5" />
+                  </Button>
+                </div>
+
+                <div className="grid w-full max-w-md grid-cols-4 gap-2 compact:max-w-none">
+                  {QUICK_EVENTS.map((q) => {
+                    const Icon = q.icon;
+                    return (
+                      <Button
+                        key={q.type}
+                        variant="secondary"
+                        size="sm"
+                        className="h-12 flex-col gap-0.5 px-1"
+                        onClick={() => quickEvent(q.type, q.next)}
+                      >
+                        <Icon className="h-4 w-4" />
+                        {q.label}
+                      </Button>
+                    );
+                  })}
+                </div>
+
+                <div className="grid w-full max-w-md gap-3 sm:grid-cols-2 compact:hidden">
+                  <Field label="Estado de pista">
+                    <Select
+                      value={trackState}
+                      onChange={(e) => {
+                        setTrackState(e.target.value as TrackState);
+                        // Suelta el foco para que el siguiente Espacio marque la vuelta.
+                        e.currentTarget.blur();
+                      }}
+                    >
+                      {TRACK_STATES.map((s) => (
+                        <option key={s} value={s}>
+                          {TRACK_STATE_LABELS[s]}
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                  <Field label="Nota de la próxima vuelta">
+                    <Input
+                      value={note}
+                      onChange={(e) => setNote(e.target.value)}
+                      onKeyDown={(e) => {
+                        // Enter o Escape terminan la nota y devuelven el Espacio al cronómetro.
+                        if (e.key === "Enter" || e.key === "Escape")
+                          e.currentTarget.blur();
+                      }}
+                      placeholder="Opcional · Enter para terminar"
+                      maxLength={500}
+                    />
+                  </Field>
+                </div>
+
+                <label className="flex w-full max-w-md cursor-pointer items-center justify-between gap-3 rounded-lg border border-border px-3 py-2.5 text-sm compact:hidden">
+                  <span>
+                    <span className="font-medium">Semáforo de salida</span>
+                    <span className="block text-xs text-muted">
+                      5 luces rojas al pulsar Iniciar; el tiempo cuenta al
+                      apagarse.
+                    </span>
                   </span>
-                </span>
-                <input
-                  type="checkbox"
-                  checked={startLights}
-                  onChange={(e) => {
-                    setStartLights(e.target.checked);
-                    e.currentTarget.blur();
-                  }}
-                  className="h-5 w-5 shrink-0 accent-[var(--color-accent)]"
-                />
-              </label>
+                  <input
+                    type="checkbox"
+                    checked={startLights}
+                    onChange={(e) => {
+                      setStartLights(e.target.checked);
+                      e.currentTarget.blur();
+                    }}
+                    className="h-5 w-5 shrink-0 accent-[var(--color-accent)]"
+                  />
+                </label>
 
-              <p className="hidden text-xs text-muted sm:block">
-                Atajo: pulsa{" "}
-                <kbd className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-xs">
-                  Espacio
-                </kbd>{" "}
-                para registrar {useSectors ? "sector" : "vuelta"}.
-              </p>
+                <p className="hidden text-xs text-muted sm:block compact:hidden">
+                  Atajo: pulsa{" "}
+                  <kbd className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-xs">
+                    Espacio
+                  </kbd>{" "}
+                  para registrar {useSectors ? "sector" : "vuelta"}.
+                </p>
+              </div>
             </CardContent>
           </Card>
         )}
@@ -592,7 +709,9 @@ export function TimingTab({
                 <p className="text-xs uppercase tracking-wider text-muted">
                   Vuelta teórica (suma de mejores sectores)
                 </p>
-                <p className="tabular text-2xl font-bold text-accent">{formatLapTime(theoBest)}</p>
+                <p className="tabular text-2xl font-bold text-accent">
+                  {formatLapTime(theoBest)}
+                </p>
               </div>
               <div className="flex flex-wrap gap-2 text-xs">
                 {bestSectors.map((s, i) => (
@@ -648,7 +767,6 @@ export function TimingTab({
         </Card>
       </div>
 
-
       {pitStop ? (
         <PitStopDialog
           sessionId={session.id}
@@ -657,7 +775,9 @@ export function TimingTab({
           initial={pitStops.get(pitStop.eventId) ?? null}
           onClose={() => setPitStop(null)}
           onPitOut={
-            trackState === "Pit Lane" ? () => quickEvent("Pit Out", "Green Flag") : undefined
+            trackState === "Pit Lane"
+              ? () => quickEvent("Pit Out", "Green Flag")
+              : undefined
           }
           clock={{
             state,
@@ -671,7 +791,9 @@ export function TimingTab({
       ) : null}
 
       {/* Después de la ficha de boxes: si se arranca desde ella, el semáforo sale encima. */}
-      {lightsOpen ? <StartLights onGo={lightsOut} onCancel={() => setLightsOpen(false)} /> : null}
+      {lightsOpen ? (
+        <StartLights onGo={lightsOut} onCancel={() => setLightsOpen(false)} />
+      ) : null}
 
       {editingLap ? (
         <EditLapDialog

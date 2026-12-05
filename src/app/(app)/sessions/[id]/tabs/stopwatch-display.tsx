@@ -191,7 +191,7 @@ function ClassicClock({ running, title }: { running: boolean; title: string }) {
       <p className="text-xs uppercase tracking-widest text-muted">{title}</p>
       <p
         className={cn(
-          "text-5xl font-bold tracking-tight min-[400px]:text-6xl sm:text-7xl",
+          "text-5xl font-bold tracking-tight min-[400px]:text-6xl sm:text-7xl compact:text-[min(4.5rem,7.5vw)]",
           running ? "text-accent" : "text-foreground",
         )}
       >
@@ -300,21 +300,21 @@ function PitBoard({
     <div className="mx-auto w-full max-w-xl">
       <div className="rounded-lg border-[6px] border-zinc-300 bg-black p-3 font-black uppercase leading-none text-white shadow-lg sm:p-5">
         <div className="flex items-baseline justify-between gap-3">
-          <span className="text-[clamp(2rem,10vw,4.5rem)] text-yellow-300">L{lapNumber}</span>
-          <span className={cn("text-[clamp(1rem,4vw,1.75rem)]", running ? "text-green-400" : "text-zinc-500")}>
+          <span className="text-[clamp(2rem,10vw,4.5rem)] text-yellow-300 compact:text-[min(2.5rem,5vw)]">L{lapNumber}</span>
+          <span className={cn("text-[clamp(1rem,4vw,1.75rem)] compact:text-[min(1.25rem,2.5vw)]", running ? "text-green-400" : "text-zinc-500")}>
             {running ? "GO" : "BOX"}
           </span>
         </div>
-        <p className="tabular py-2 text-center text-[clamp(2.75rem,14vw,7rem)] tracking-tight">
+        <p className="tabular py-2 text-center text-[clamp(2.75rem,14vw,7rem)] tracking-tight compact:py-1 compact:text-[min(4.5rem,6.5vw)]">
           <T k="main" />
         </p>
         <div className="flex items-baseline justify-between gap-3 border-t-4 border-zinc-700 pt-2">
-          <span className="tabular text-[clamp(1.25rem,6vw,2.5rem)] text-zinc-200">
+          <span className="tabular text-[clamp(1.25rem,6vw,2.5rem)] text-zinc-200 compact:text-[min(1.5rem,3vw)]">
             {lastLapMs !== null ? formatLapTime(lastLapMs) : "--:--.---"}
           </span>
           <span
             className={cn(
-              "tabular text-[clamp(1.25rem,6vw,2.5rem)]",
+              "tabular text-[clamp(1.25rem,6vw,2.5rem)] compact:text-[min(1.5rem,3vw)]",
               lastDelta === null ? "text-zinc-500" : lastDelta <= 0 ? "text-green-400" : "text-red-500",
             )}
           >
@@ -322,7 +322,7 @@ function PitBoard({
           </span>
         </div>
       </div>
-      <p className="mt-1 text-center text-xs text-muted">
+      <p className="mt-1 text-center text-xs text-muted compact:hidden">
         Arriba la vuelta en curso · abajo la última y su diferencia con la mejor · Total <T k="total" />
       </p>
     </div>
@@ -339,7 +339,7 @@ function LedTower({ running, bestMs, lapNumber }: { running: boolean; bestMs: nu
       </div>
       {/* La rejilla de puntos solo cubre los números grandes: en textos pequeños no se leería. */}
       <div className="relative">
-        <p className="py-2 text-center text-5xl font-bold tracking-wider [text-shadow:0_0_6px_rgba(251,191,36,.9),0_0_18px_rgba(251,191,36,.45)] sm:text-6xl">
+        <p className="py-2 text-center text-5xl font-bold tracking-wider [text-shadow:0_0_6px_rgba(251,191,36,.9),0_0_18px_rgba(251,191,36,.45)] sm:text-6xl compact:text-[min(3.75rem,6vw)]">
           <T k="main" />
         </p>
         <div
@@ -365,7 +365,7 @@ function LedTower({ running, bestMs, lapNumber }: { running: boolean; bestMs: nu
 function Chronograph({ running }: { running: boolean }) {
   const ticks = Array.from({ length: 60 }, (_, i) => i);
   return (
-    <div className="mx-auto flex w-full max-w-xs flex-col items-center sm:max-w-sm">
+    <div className="mx-auto flex w-full max-w-xs flex-col items-center sm:max-w-sm compact:max-w-[min(24rem,calc(100dvh-4.5rem))]">
       <svg viewBox="0 0 200 200" className="w-full drop-shadow-xl" role="img" aria-label="Cronógrafo">
         <defs>
           <radialGradient id="chrono-dial" cx="50%" cy="40%" r="65%">
@@ -588,7 +588,7 @@ function NightClock({
       <p className="text-[10px] uppercase tracking-[0.3em] opacity-40">
         {title} {running ? "· en marcha" : "· parado"}
       </p>
-      <p className="py-1 text-5xl font-bold tracking-tight opacity-70 min-[400px]:text-6xl sm:text-7xl">
+      <p className="py-1 text-5xl font-bold tracking-tight opacity-70 min-[400px]:text-6xl sm:text-7xl compact:text-[min(4.5rem,7vw)]">
         <T k="main" />
       </p>
       <p className="tabular text-sm opacity-40">
@@ -650,7 +650,7 @@ function BrandClock({
       </div>
       <div className="px-4 py-3 text-center sm:px-6">
         <p className="text-xs uppercase tracking-[0.3em] text-zinc-400">Vuelta {lapNumber}</p>
-        <p className="text-[clamp(3rem,13vw,6.5rem)] font-black leading-none tracking-tight">
+        <p className="text-[clamp(3rem,13vw,6.5rem)] font-black leading-none tracking-tight compact:text-[min(4.5rem,6.5vw)]">
           <T k="main" />
         </p>
       </div>

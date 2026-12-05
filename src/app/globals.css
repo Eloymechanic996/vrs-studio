@@ -1,5 +1,16 @@
 @import "tailwindcss";
 
+/* Móvil o tablet pequeña en horizontal: poca altura y pantalla táctil. */
+@custom-variant land-phone (@media (orientation: landscape) and (max-height: 500px) and (pointer: coarse));
+/* Vista compacta del cronómetro: solo en horizontal y mientras no se haya pedido la vista completa. */
+@custom-variant compact {
+  @media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
+    &:where([data-compact="on"], [data-compact="on"] *) {
+      @slot;
+    }
+  }
+}
+
 @theme inline {
   --color-background: var(--bg);
   --color-surface: var(--surface);
