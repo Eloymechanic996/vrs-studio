@@ -21,6 +21,7 @@ import {
 import { APPEARANCES, THEMES, type UserSettings } from "@/lib/settings";
 import type { Modality, SessionType } from "@/lib/supabase/types";
 import { cn } from "@/lib/utils";
+import { SignOutEverywhere } from "./sign-out-everywhere";
 
 function Section({
   icon: Icon,
@@ -417,9 +418,10 @@ export function SettingsPanel({
             </form>
           </>
         ) : null}
+        <SignOutEverywhere />
         <div className="border-t border-border/60 pt-4">
           <p className="mb-2 text-sm text-muted">
-            Descarga una copia de todas tus sesiones, vueltas, eventos y setups.
+            Descarga una copia de todas tus sesiones, vueltas, eventos, fichas de boxes y setups.
           </p>
           <a href="/api/account/export" className={buttonVariants({ variant: "secondary", size: "md" })}>
               <Download className="h-4 w-4" />

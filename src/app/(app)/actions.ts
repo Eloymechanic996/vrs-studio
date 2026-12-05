@@ -33,6 +33,17 @@ export async function signOut() {
   redirect("/login");
 }
 
+/**
+ * Cierra la sesión en todos los dispositivos (este incluido): Supabase anula
+ * todas las sesiones de la cuenta y ningún dispositivo puede renovarlas.
+ */
+export async function signOutEverywhere(): Promise<ActionResult> {
+  const supabase = await createClient();
+  const { error } = await supabase.auth.signOut({ scope: "global" });
+  if (error) return fail("No se pudo cerrar la sesión en los demás dispositivos. Inténtalo de nuevo.");
+  redirect("/login");
+}
+
 const sessionSchema = z.object({
   name: z
     .string()
