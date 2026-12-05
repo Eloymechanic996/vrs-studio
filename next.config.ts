@@ -10,6 +10,9 @@ const contentSecurityPolicy = [
   "img-src 'self' data: blob: https://*.supabase.co",
   "font-src 'self' data:",
   "connect-src 'self' https://*.supabase.co wss://*.supabase.co",
+  // Vídeos del curso: YouTube (modo sin cookies) o archivos propios/Supabase Storage.
+  "frame-src https://www.youtube-nocookie.com",
+  "media-src 'self' blob: https://*.supabase.co",
   "worker-src 'self'",
   "manifest-src 'self'",
   "object-src 'none'",

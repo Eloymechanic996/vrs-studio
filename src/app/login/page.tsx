@@ -77,6 +77,11 @@ export default async function LoginPage({
                 </p>
               )}
               <p>
+                <Link href="/inicio" className={link}>
+                  ¿Qué es VRS Studio? · Curso básico
+                </Link>
+              </p>
+              <p>
                 <Link href="/privacidad" className="hover:text-foreground inline-flex items-center pointer-coarse:-my-2.5 pointer-coarse:min-h-10">
                   Política de privacidad
                 </Link>

@@ -3,6 +3,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import { RegisterPWA } from "@/components/register-pwa";
 import { InstallPrompt } from "@/components/install-prompt";
 import { THEME_BOOTSTRAP_SCRIPT } from "@/lib/settings";
+import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -15,12 +16,21 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
-const APP_NAME = "VRS Studio";
-const APP_DESCRIPTION =
-  "Control de competición. Tiempos, eventos y setup en pista.";
+const APP_NAME = SITE_NAME;
+const APP_DESCRIPTION = SITE_DESCRIPTION;
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   applicationName: APP_NAME,
+  openGraph: {
+    siteName: APP_NAME,
+    locale: "es_ES",
+    type: "website",
+  },
+  // Código de Google Search Console (Vercel → variable de entorno).
+  verification: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION
+    ? { google: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION }
+    : undefined,
   title: {
     default: APP_NAME,
     template: `%s | ${APP_NAME}`,

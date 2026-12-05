@@ -50,7 +50,7 @@ export function InstallPrompt() {
   const [visible, setVisible] = useState(false);
   // En el login taparía el pie y en el enlace público lo abre gente que no usa la app.
   const pathname = usePathname();
-  const hiddenHere = pathname === "/login" || pathname.startsWith("/s/");
+  const hiddenHere = pathname === "/login" || pathname === "/inicio" || pathname === "/curso" || pathname.startsWith("/s/");
 
   useEffect(() => {
     if (isStandalone() || dismissedRecently()) return;
