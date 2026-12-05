@@ -9,6 +9,7 @@ import { Notice } from "@/components/ui/notice";
 import { Segmented } from "@/components/ui/segmented";
 import { enqueuePit } from "@/lib/outbox";
 import { Readings } from "./pit-readings";
+import { PitClock, type PitClockProps } from "./pit-clock";
 import {
   balanceReading,
   wheelReading,
@@ -105,6 +106,7 @@ export function PitStopDialog({
   initial,
   onClose,
   onPitOut,
+  clock,
 }: {
   sessionId: string;
   eventId: string;
@@ -113,6 +115,8 @@ export function PitStopDialog({
   onClose: () => void;
   /** Si el coche sigue en boxes: guardar y marcar la salida en un solo toque. */
   onPitOut?: () => void;
+  /** Cronómetro a mano dentro de la ficha (cuando se abre desde Tiempos). */
+  clock?: PitClockProps;
 }) {
   const toast = useToast();
   const formRef = useRef<HTMLFormElement>(null);
@@ -209,7 +213,7 @@ export function PitStopDialog({
         const range = f === "p" ? PRESSURE_RANGE[unit] : TEMP_RANGE;
         const what = f === "p" ? `la presión` : `la temperatura ${TEMP_LABELS[f].toLowerCase()}`;
         if (v === "invalid" || v < range.min || v > range.max) {
-          return `Revisa ${what} de la rueda ${WHEEL_LABELS[w].toLowerCase()} (entre ${range.min} y ${range.max}${f === "p" ? ` ${unit}` : " °C"}).`;
+          return `Revisa ${what} de la rueda ${WHEEL_SHORT[w]} (${WHEEL_LABELS[w]}) (entre ${range.min} y ${range.max}${f === "p" ? ` ${unit}` : " °C"}).`;
         }
         (parsed[w] ??= {})[f] = v;
       }
@@ -312,6 +316,7 @@ export function PitStopDialog({
             <X className="h-5 w-5" />
           </button>
         </header>
+        {clock ? <PitClock {...clock} /> : null}
 
         <div className="grid gap-5 overflow-y-auto overscroll-contain px-4 py-4">
           {restored ? (

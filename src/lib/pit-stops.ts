@@ -9,13 +9,14 @@ export type WheelData = Partial<Record<WheelField, number>>;
 export type Tyres = Partial<Record<Wheel, WheelData>>;
 export type PressureUnit = "bar" | "psi";
 
+/** Nomenclatura de pista, en inglés: FL = Front Left, FR = Front Right, RL = Rear Left, RR = Rear Right. */
 export const WHEEL_LABELS: Record<Wheel, string> = {
-  fl: "Delantera izquierda",
-  fr: "Delantera derecha",
-  rl: "Trasera izquierda",
-  rr: "Trasera derecha",
+  fl: "Front Left",
+  fr: "Front Right",
+  rl: "Rear Left",
+  rr: "Rear Right",
 };
-export const WHEEL_SHORT: Record<Wheel, string> = { fl: "DI", fr: "DD", rl: "TI", rr: "TD" };
+export const WHEEL_SHORT: Record<Wheel, string> = { fl: "FL", fr: "FR", rl: "RL", rr: "RR" };
 export const TEMP_LABELS: Record<Exclude<WheelField, "p">, string> = {
   in: "Interior",
   mid: "Medio",

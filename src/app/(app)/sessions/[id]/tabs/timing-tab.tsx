@@ -154,7 +154,12 @@ export function TimingTab({
   const startLights = useStartLights();
   const [lightsOpen, setLightsOpen] = useState(false);
   /** Parada recién marcada: su ficha se abre sola al pulsar Pit In. */
-  const [pitStop, setPitStop] = useState<{ eventId: string; lapNumber: number } | null>(null);
+  const [pitStop, setPitStop] = useState<{
+    eventId: string;
+    lapNumber: number;
+    /** Tiempo total al entrar: la ficha cuenta desde aquí cuánto lleva parado. */
+    atMs: number;
+  } | null>(null);
 
   const { hidden, remove } = useUndoableDelete(async (lapId) => {
     const result = await deleteLap(session.id, lapId).catch(() => null);
@@ -346,6 +351,7 @@ export function TimingTab({
     }
     const eventId = crypto.randomUUID();
     const lapNumber = (lastLap?.lap_number ?? 0) + 1;
+    const elapsedMs = Math.round(totalElapsed(s, now));
     enqueue({
       kind: "event",
       id: eventId,
@@ -353,14 +359,14 @@ export function TimingTab({
       createdAt: new Date().toISOString(),
       eventType: type,
       lapNumber,
-      elapsedMs: Math.round(totalElapsed(s, now)),
+      elapsedMs,
       notes: note.trim() || null,
     });
     setNote("");
     setTrackState(nextState);
     buzz();
     // La ficha de boxes que se abre ya confirma el Pit In: sin aviso encima.
-    if (type === "Pit In") setPitStop({ eventId, lapNumber });
+    if (type === "Pit In") setPitStop({ eventId, lapNumber, atMs: elapsedMs });
     else toast({ message: `${type} registrado`, tone: "success", duration: 1800 });
   }
 
@@ -642,7 +648,6 @@ export function TimingTab({
         </Card>
       </div>
 
-      {lightsOpen ? <StartLights onGo={lightsOut} onCancel={() => setLightsOpen(false)} /> : null}
 
       {pitStop ? (
         <PitStopDialog
@@ -654,8 +659,19 @@ export function TimingTab({
           onPitOut={
             trackState === "Pit Lane" ? () => quickEvent("Pit Out", "Green Flag") : undefined
           }
+          clock={{
+            state,
+            pitInAtMs: pitStop.atMs,
+            onToggle: toggleRun,
+            onMark: mark,
+            canMark,
+            markLabel: useSectors ? `S${nextSector}` : "Vuelta",
+          }}
         />
       ) : null}
+
+      {/* Después de la ficha de boxes: si se arranca desde ella, el semáforo sale encima. */}
+      {lightsOpen ? <StartLights onGo={lightsOut} onCancel={() => setLightsOpen(false)} /> : null}
 
       {editingLap ? (
         <EditLapDialog
