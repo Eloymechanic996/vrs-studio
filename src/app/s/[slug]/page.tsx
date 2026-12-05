@@ -67,7 +67,7 @@ export default async function PublicSessionPage({
       <PublicAutoRefresh />
       <header className="border-b border-border/80 bg-background/80 backdrop-blur-md">
         <div className="mx-auto flex h-14 w-full max-w-7xl items-center gap-3 px-4 sm:px-6">
-          <Link href="/" className="flex items-center gap-2">
+          <Link href="/" className="flex min-h-10 items-center gap-2">
             <span className="grid h-8 w-8 place-items-center rounded-md bg-gradient-to-br from-accent to-accent-2 text-on-accent">
               <Timer className="h-4 w-4" />
             </span>

@@ -19,3 +19,4 @@ export type LapSector = Tables["lap_sectors"]["Row"];
 export type Setup = Tables["setups"]["Row"];
 export type UserSettingsRow = Tables["user_settings"]["Row"];
 export type Profile = Tables["profiles"]["Row"];
+export type PitStop = Tables["pit_stops"]["Row"];

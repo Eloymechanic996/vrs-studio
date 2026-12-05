@@ -25,6 +25,9 @@ const DOT_COLOR = {
   muted: "bg-muted",
 } as const;
 
+/** Vueltas visibles al principio: las últimas. Con 200 vueltas el móvil no tiene que dibujar 4000 elementos. */
+const RECENT_LAPS = 25;
+
 // Botones de la fila: 40 px con el dedo, compactos con ratón.
 const ICON_BUTTON =
   "inline-grid h-7 w-7 place-items-center rounded text-muted pointer-coarse:h-10 pointer-coarse:w-10";
@@ -55,157 +58,185 @@ export function LapTable({
   onDelete: (lap: Lap) => void;
 }) {
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [showAll, setShowAll] = useState(false);
+  const hiddenCount = showAll ? 0 : Math.max(0, laps.length - RECENT_LAPS);
+  const visible = hiddenCount > 0 ? laps.slice(hiddenCount) : laps;
 
   return (
-    <table className="w-full text-sm">
-      <thead className="bg-surface lg:sticky lg:top-0 lg:z-10">
-        <tr className="text-left text-xs uppercase tracking-wider text-muted">
-          <th className="px-2 py-2 font-medium sm:px-3">#</th>
-          <th className="px-2 py-2 font-medium sm:px-3">Tiempo</th>
-          <th className="px-2 py-2 font-medium sm:px-3">Δ</th>
-          <th className="px-1 py-2 font-medium sm:px-3">
-            <span className="sr-only sm:not-sr-only">Estado</span>
-          </th>
-          <th className="px-1 py-2 sm:px-3">
-            <span className="sr-only">Acciones</span>
-          </th>
-        </tr>
-      </thead>
-      <tbody>
-        {laps.map((lap) => {
-          const isBest = lap.id === bestLapId;
-          const delta = lapDelta(lap.lap_time_ms, bestMs);
-          const lapSectors = sectorsByLap.get(lap.id) ?? [];
-          const hasSectors = useSectors && lapSectors.length > 0;
-          const expanded = expandedId === lap.id;
-          const pending = pendingIds.has(lap.id);
-          const error = failed.get(lap.id);
-          return (
-            <Fragment key={lap.id}>
-              <tr className="border-t border-border/60 hover:bg-surface/60">
-                <td className="px-2 py-1 tabular text-muted sm:px-3">
-                  <button
-                    type="button"
-                    disabled={!hasSectors}
-                    aria-expanded={hasSectors ? expanded : undefined}
-                    onClick={() => setExpandedId(expanded ? null : lap.id)}
-                    className={hasSectors ? "flex min-h-10 min-w-10 items-center gap-1 hover:text-foreground pointer-fine:min-h-0 pointer-fine:min-w-0" : ""}
+    <>
+      {hiddenCount > 0 ? (
+        <button
+          type="button"
+          onClick={() => setShowAll(true)}
+          className="flex min-h-10 w-full items-center justify-center gap-1.5 border-b border-border/60 text-xs font-medium text-muted hover:bg-surface/60 hover:text-foreground"
+        >
+          <ChevronDown className="h-3.5 w-3.5" />
+          Ver {hiddenCount === 1 ? "la vuelta anterior" : `las ${hiddenCount} vueltas anteriores`}
+        </button>
+      ) : null}
+      <table className="w-full text-sm">
+        <thead className="bg-surface lg:sticky lg:top-0 lg:z-10">
+          <tr className="text-left text-xs uppercase tracking-wider text-muted">
+            <th className="px-2 py-2 font-medium sm:px-3">#</th>
+            <th className="px-2 py-2 font-medium sm:px-3">Tiempo</th>
+            <th className="px-2 py-2 font-medium sm:px-3">Δ</th>
+            <th className="px-1 py-2 font-medium sm:px-3">
+              <span className="sr-only sm:not-sr-only">Estado</span>
+            </th>
+            <th className="px-1 py-2 sm:px-3">
+              <span className="sr-only">Acciones</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {visible.map((lap) => {
+            const isBest = lap.id === bestLapId;
+            const delta = lapDelta(lap.lap_time_ms, bestMs);
+            const lapSectors = sectorsByLap.get(lap.id) ?? [];
+            const hasSectors = useSectors && lapSectors.length > 0;
+            const expanded = expandedId === lap.id;
+            const pending = pendingIds.has(lap.id);
+            const error = failed.get(lap.id);
+            return (
+              <Fragment key={lap.id}>
+                <tr className="border-t border-border/60 hover:bg-surface/60">
+                  <td className="px-2 py-1 tabular text-muted sm:px-3">
+                    <button
+                      type="button"
+                      disabled={!hasSectors}
+                      aria-expanded={hasSectors ? expanded : undefined}
+                      onClick={() => setExpandedId(expanded ? null : lap.id)}
+                      className={
+                        hasSectors
+                          ? "flex min-h-10 min-w-10 items-center gap-1 hover:text-foreground pointer-fine:min-h-0 pointer-fine:min-w-0"
+                          : ""
+                      }
+                    >
+                      {hasSectors ? (
+                        expanded ? (
+                          <ChevronDown className="h-3 w-3" />
+                        ) : (
+                          <ChevronRight className="h-3 w-3" />
+                        )
+                      ) : null}
+                      {String(lap.lap_number).padStart(2, "0")}
+                    </button>
+                  </td>
+                  <td
+                    className={cn("px-2 py-2 tabular font-medium sm:px-3", isBest && "text-accent")}
                   >
-                    {hasSectors ? (
-                      expanded ? (
-                        <ChevronDown className="h-3 w-3" />
-                      ) : (
-                        <ChevronRight className="h-3 w-3" />
-                      )
-                    ) : null}
-                    {String(lap.lap_number).padStart(2, "0")}
-                  </button>
-                </td>
-                <td className={cn("px-2 py-2 tabular font-medium sm:px-3", isBest && "text-accent")}>
-                  {formatLapTime(lap.lap_time_ms)}
-                </td>
-                <td
-                  className={cn(
-                    "px-2 py-2 tabular text-xs sm:px-3",
-                    isBest && "text-accent font-semibold",
-                    !isBest && delta !== null && delta > 0 && "text-warning",
-                  )}
-                >
-                  {isBest ? "—" : formatDelta(delta)}
-                </td>
-                <td className="px-1 py-2 sm:px-3">
-                  {error ? (
-                    <Badge variant="danger" title={error}>
-                      Error
-                    </Badge>
-                  ) : pending ? (
-                    <Badge variant="info" title="Guardada en el dispositivo, pendiente de enviar">
-                      <Clock className="h-3 w-3" />
-                      <span className="hidden sm:inline">Pendiente</span>
-                    </Badge>
-                  ) : (
-                    <>
-                      <span
-                        className={cn(
-                          "inline-block h-2.5 w-2.5 rounded-full sm:hidden",
-                          DOT_COLOR[trackStateVariant(lap.track_state)],
-                        )}
-                        title={TRACK_STATE_LABELS[lap.track_state]}
-                      >
-                        <span className="sr-only">{TRACK_STATE_LABELS[lap.track_state]}</span>
-                      </span>
-                      <Badge variant={trackStateVariant(lap.track_state)} className="hidden sm:inline-flex">
-                        {TRACK_STATE_LABELS[lap.track_state]}
+                    {formatLapTime(lap.lap_time_ms)}
+                  </td>
+                  <td
+                    className={cn(
+                      "px-2 py-2 tabular text-xs sm:px-3",
+                      isBest && "text-accent font-semibold",
+                      !isBest && delta !== null && delta > 0 && "text-warning",
+                    )}
+                  >
+                    {isBest ? "—" : formatDelta(delta)}
+                  </td>
+                  <td className="px-1 py-2 sm:px-3">
+                    {error ? (
+                      <Badge variant="danger" title={error}>
+                        Error
                       </Badge>
-                    </>
-                  )}
-                </td>
-                <td className="whitespace-nowrap px-1 py-1 text-right sm:px-3">
-                  {error ? (
+                    ) : pending ? (
+                      <Badge variant="info" title="Guardada en el dispositivo, pendiente de enviar">
+                        <Clock className="h-3 w-3" />
+                        <span className="hidden sm:inline">Pendiente</span>
+                      </Badge>
+                    ) : (
+                      <>
+                        <span
+                          className={cn(
+                            "inline-block h-2.5 w-2.5 rounded-full sm:hidden",
+                            DOT_COLOR[trackStateVariant(lap.track_state)],
+                          )}
+                          title={TRACK_STATE_LABELS[lap.track_state]}
+                        >
+                          <span className="sr-only">{TRACK_STATE_LABELS[lap.track_state]}</span>
+                        </span>
+                        <Badge
+                          variant={trackStateVariant(lap.track_state)}
+                          className="hidden sm:inline-flex"
+                        >
+                          {TRACK_STATE_LABELS[lap.track_state]}
+                        </Badge>
+                      </>
+                    )}
+                  </td>
+                  <td className="whitespace-nowrap px-1 py-1 text-right sm:px-3">
+                    {error ? (
+                      <button
+                        type="button"
+                        onClick={() => retryOp(lap.id)}
+                        className={cn(ICON_BUTTON, "hover:bg-surface-hover hover:text-foreground")}
+                        aria-label="Reintentar envío"
+                      >
+                        <RefreshCw className="h-3.5 w-3.5" />
+                      </button>
+                    ) : null}
+                    {!pending ? (
+                      <button
+                        type="button"
+                        onClick={() => onEdit(lap)}
+                        className={cn(ICON_BUTTON, "hover:bg-surface-hover hover:text-foreground")}
+                        aria-label={`Editar vuelta ${lap.lap_number}`}
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </button>
+                    ) : null}
                     <button
                       type="button"
-                      onClick={() => retryOp(lap.id)}
-                      className={cn(ICON_BUTTON, "hover:bg-surface-hover hover:text-foreground")}
-                      aria-label="Reintentar envío"
+                      onClick={() => onDelete(lap)}
+                      className={cn(
+                        ICON_BUTTON,
+                        "hover:bg-danger/10 hover:text-danger",
+                        !pending && "hidden sm:inline-grid",
+                      )}
+                      aria-label={`Borrar vuelta ${lap.lap_number}`}
                     >
-                      <RefreshCw className="h-3.5 w-3.5" />
+                      <Trash2 className="h-4 w-4" />
                     </button>
-                  ) : null}
-                  {!pending ? (
-                    <button
-                      type="button"
-                      onClick={() => onEdit(lap)}
-                      className={cn(ICON_BUTTON, "hover:bg-surface-hover hover:text-foreground")}
-                      aria-label={`Editar vuelta ${lap.lap_number}`}
-                    >
-                      <Pencil className="h-4 w-4" />
-                    </button>
-                  ) : null}
-                  <button
-                    type="button"
-                    onClick={() => onDelete(lap)}
-                    className={cn(ICON_BUTTON, "hover:bg-danger/10 hover:text-danger", !pending && "hidden sm:inline-grid")}
-                    aria-label={`Borrar vuelta ${lap.lap_number}`}
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </td>
-              </tr>
-              {hasSectors && expanded ? (
-                <tr className="border-t border-border/40 bg-surface/30">
-                  <td colSpan={5} className="px-6 py-2">
-                    <div className="flex flex-wrap gap-2 text-xs">
-                      {Array.from({ length: sectorsCount }, (_, i) => {
-                        const sec = lapSectors.find((s) => s.sector_number === i + 1);
-                        const isBestSec = sec && bestSectors[i] === sec.time_ms;
-                        return (
-                          <div
-                            key={i}
-                            className={cn(
-                              "rounded border border-border/60 bg-surface px-2 py-1",
-                              isBestSec && "border-accent/50 bg-accent/10",
-                            )}
-                          >
-                            <span className="mr-1 text-muted">S{i + 1}</span>
-                            <span
-                              className={cn(
-                                "tabular font-medium",
-                                isBestSec ? "text-accent" : "text-foreground",
-                              )}
-                            >
-                              {sec ? formatLapTime(sec.time_ms) : "—"}
-                            </span>
-                          </div>
-                        );
-                      })}
-                    </div>
                   </td>
                 </tr>
-              ) : null}
-            </Fragment>
-          );
-        })}
-      </tbody>
-    </table>
+                {hasSectors && expanded ? (
+                  <tr className="border-t border-border/40 bg-surface/30">
+                    <td colSpan={5} className="px-6 py-2">
+                      <div className="flex flex-wrap gap-2 text-xs">
+                        {Array.from({ length: sectorsCount }, (_, i) => {
+                          const sec = lapSectors.find((s) => s.sector_number === i + 1);
+                          const isBestSec = sec && bestSectors[i] === sec.time_ms;
+                          return (
+                            <div
+                              key={i}
+                              className={cn(
+                                "rounded border border-border/60 bg-surface px-2 py-1",
+                                isBestSec && "border-accent/50 bg-accent/10",
+                              )}
+                            >
+                              <span className="mr-1 text-muted">S{i + 1}</span>
+                              <span
+                                className={cn(
+                                  "tabular font-medium",
+                                  isBestSec ? "text-accent" : "text-foreground",
+                                )}
+                              >
+                                {sec ? formatLapTime(sec.time_ms) : "—"}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </td>
+                  </tr>
+                ) : null}
+              </Fragment>
+            );
+          })}
+        </tbody>
+      </table>
+    </>
   );
 }

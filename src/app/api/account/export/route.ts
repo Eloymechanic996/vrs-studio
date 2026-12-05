@@ -11,7 +11,7 @@ export async function GET() {
   } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "No autorizado" }, { status: 401 });
 
-  const [sessions, laps, sectors, events, setups, settings, profile] = await Promise.all([
+  const [sessions, laps, sectors, events, setups, settings, profile, pitStops] = await Promise.all([
     supabase.from("sessions").select("*").order("date"),
     supabase.from("laps").select("*").order("lap_number"),
     supabase.from("lap_sectors").select("*"),
@@ -19,6 +19,7 @@ export async function GET() {
     supabase.from("setups").select("*"),
     supabase.from("user_settings").select("*").maybeSingle(),
     supabase.from("profiles").select("*").maybeSingle(),
+    supabase.from("pit_stops").select("*"),
   ]);
 
   const body = {
@@ -31,6 +32,7 @@ export async function GET() {
     lap_sectors: sectors.data ?? [],
     events: events.data ?? [],
     setups: setups.data ?? [],
+    pit_stops: pitStops.data ?? [],
   };
 
   return new NextResponse(JSON.stringify(body, null, 2), {

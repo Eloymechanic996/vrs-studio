@@ -125,6 +125,63 @@ export type Database = {
           },
         ]
       }
+      pit_stops: {
+        Row: {
+          created_at: string
+          damage: boolean
+          damage_notes: string | null
+          driver_comments: string | null
+          event_id: string
+          fuel_added_l: number | null
+          pressure_unit: string
+          session_id: string
+          tyres: Json
+          tyres_changed: boolean
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          damage?: boolean
+          damage_notes?: string | null
+          driver_comments?: string | null
+          event_id: string
+          fuel_added_l?: number | null
+          pressure_unit?: string
+          session_id: string
+          tyres?: Json
+          tyres_changed?: boolean
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          damage?: boolean
+          damage_notes?: string | null
+          driver_comments?: string | null
+          event_id?: string
+          fuel_added_l?: number | null
+          pressure_unit?: string
+          session_id?: string
+          tyres?: Json
+          tyres_changed?: boolean
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pit_stops_event_id_fkey"
+            columns: ["event_id"]
+            isOneToOne: true
+            referencedRelation: "events"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pit_stops_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: false
+            referencedRelation: "sessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       profiles: {
         Row: {
           avatar_path: string | null

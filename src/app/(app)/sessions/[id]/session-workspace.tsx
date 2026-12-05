@@ -8,7 +8,8 @@ import { StatCell } from "@/components/stat-cell";
 import { useSettings } from "@/components/settings-provider";
 import { useStopwatch } from "@/hooks/use-stopwatch";
 import { WEATHER_LABELS } from "@/lib/labels";
-import { mergeEvents, mergeLaps, pruneSynced, useOutbox } from "@/lib/outbox";
+import { mergeEvents, mergeLaps, mergePitStops, pruneSynced, useOutbox } from "@/lib/outbox";
+import type { PitStopData } from "@/lib/pit-stops";
 import { computeLapStats, consistencyLabel } from "@/lib/stats";
 import type { Lap, LapEvent, LapSector, Session, Setup } from "@/lib/supabase/types";
 import { cn, formatLapTime } from "@/lib/utils";
@@ -33,6 +34,7 @@ export function SessionWorkspace({
   events: serverEvents,
   setup,
   sectors: serverSectors,
+  pitStops: serverPitStops,
   copyCandidates,
 }: {
   session: Session;
@@ -40,9 +42,16 @@ export function SessionWorkspace({
   events: LapEvent[];
   setup: Setup | null;
   sectors: LapSector[];
+  pitStops: PitStopData[];
   copyCandidates: { id: string; name: string; date: string }[];
 }) {
   const [tab, setTab] = useState<TabId>("timing");
+  // Cada pestaña se crea la primera vez que se abre y luego se queda montada.
+  const [opened, setOpened] = useState<ReadonlySet<TabId>>(() => new Set<TabId>(["timing"]));
+  function openTab(id: TabId) {
+    setTab(id);
+    setOpened((s) => (s.has(id) ? s : new Set(s).add(id)));
+  }
   const { settings } = useSettings();
   const queue = useOutbox();
 
@@ -55,6 +64,11 @@ export function SessionWorkspace({
     [serverEvents, queue, session.id],
   );
 
+  const pitData = useMemo(
+    () => mergePitStops(serverPitStops, queue, session.id),
+    [serverPitStops, queue, session.id],
+  );
+
   useEffect(() => {
     pruneSynced(new Set([...serverLaps.map((l) => l.id), ...serverEvents.map((e) => e.id)]));
   }, [serverLaps, serverEvents]);
@@ -65,8 +79,9 @@ export function SessionWorkspace({
     settings.keepAwake,
   );
 
-  // Las pestañas se mantienen montadas: cambiar de una a otra no pierde nada.
+  // Las pestañas abiertas se mantienen montadas: cambiar de una a otra no pierde nada.
   const panel = (id: TabId) => cn(tab !== id && "hidden");
+  const show = (id: TabId) => opened.has(id);
 
   return (
     <div className="flex flex-col gap-4">
@@ -84,7 +99,7 @@ export function SessionWorkspace({
               key={t.id}
               role="tab"
               aria-selected={active}
-              onClick={() => setTab(t.id)}
+              onClick={() => openTab(t.id)}
               className={cn(
                 "flex min-h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-md px-1 py-1.5 text-[11px] font-medium leading-tight transition-colors sm:min-h-10 sm:flex-1 sm:flex-row sm:gap-2 sm:px-4 sm:py-2 sm:text-sm",
                 active
@@ -108,26 +123,38 @@ export function SessionWorkspace({
           failed={lapData.failed}
           stopwatch={stopwatch}
           active={tab === "timing"}
+          pitStops={pitData.stops}
         />
       </div>
-      <div className={panel("stints")}>
-        <StintsTab laps={lapData.laps} events={eventData.events} />
-      </div>
-      <div className={panel("events")}>
-        <EventsTab
-          session={session}
-          events={eventData.events}
-          pendingIds={eventData.pendingIds}
-          laps={lapData.laps}
-          stopwatch={stopwatch}
-        />
-      </div>
-      <div className={panel("setup")}>
-        <SetupTab session={session} setup={setup} copyCandidates={copyCandidates} />
-      </div>
-      <div className={panel("danger")}>
-        <DangerTab session={session} />
-      </div>
+      {show("stints") ? (
+        <div className={panel("stints")}>
+          <StintsTab laps={lapData.laps} events={eventData.events} />
+        </div>
+      ) : null}
+      {show("events") ? (
+        <div className={panel("events")}>
+          <EventsTab
+            session={session}
+            events={eventData.events}
+            pendingIds={eventData.pendingIds}
+            laps={lapData.laps}
+            stopwatch={stopwatch}
+            pitStops={pitData.stops}
+            pendingPitIds={pitData.pendingIds}
+            failedPits={pitData.failed}
+          />
+        </div>
+      ) : null}
+      {show("setup") ? (
+        <div className={panel("setup")}>
+          <SetupTab session={session} setup={setup} copyCandidates={copyCandidates} />
+        </div>
+      ) : null}
+      {show("danger") ? (
+        <div className={panel("danger")}>
+          <DangerTab session={session} />
+        </div>
+      ) : null}
     </div>
   );
 }

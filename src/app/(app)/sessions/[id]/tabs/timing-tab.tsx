@@ -54,6 +54,8 @@ import {
   type ClockStyle,
 } from "@/lib/clock-style";
 import { StartLights } from "./start-lights";
+import { PitStopDialog } from "./pit-stop-dialog";
+import type { PitStopData } from "@/lib/pit-stops";
 
 const QUICK_EVENTS: {
   type: EventType;
@@ -119,6 +121,7 @@ export function TimingTab({
   failed,
   stopwatch,
   active,
+  pitStops,
 }: {
   session: Session;
   laps: Lap[];
@@ -127,6 +130,7 @@ export function TimingTab({
   failed: Map<string, string>;
   stopwatch: Stopwatch;
   active: boolean;
+  pitStops: Map<string, PitStopData>;
 }) {
   const router = useRouter();
   const toast = useToast();
@@ -149,6 +153,8 @@ export function TimingTab({
   const [editingLap, setEditingLap] = useState<Lap | null>(null);
   const startLights = useStartLights();
   const [lightsOpen, setLightsOpen] = useState(false);
+  /** Parada recién marcada: su ficha se abre sola al pulsar Pit In. */
+  const [pitStop, setPitStop] = useState<{ eventId: string; lapNumber: number } | null>(null);
 
   const { hidden, remove } = useUndoableDelete(async (lapId) => {
     const result = await deleteLap(session.id, lapId).catch(() => null);
@@ -223,8 +229,9 @@ export function TimingTab({
   useEffect(() => {
     // En modo manual, Espacio se escribe en los campos y no marca vueltas.
     // Con el semáforo en pantalla, Espacio tampoco marca vueltas.
-    editingRef.current = editingLap !== null || mode === "manual" || lightsOpen;
-  }, [editingLap, mode, lightsOpen]);
+    // Con la ficha de boxes abierta, tampoco.
+    editingRef.current = editingLap !== null || mode === "manual" || lightsOpen || pitStop !== null;
+  }, [editingLap, mode, lightsOpen, pitStop]);
 
   useEffect(() => {
     if (!active) return;
@@ -337,20 +344,24 @@ export function TimingTab({
       s = start(s, now);
       commit(s);
     }
+    const eventId = crypto.randomUUID();
+    const lapNumber = (lastLap?.lap_number ?? 0) + 1;
     enqueue({
       kind: "event",
-      id: crypto.randomUUID(),
+      id: eventId,
       sessionId: session.id,
       createdAt: new Date().toISOString(),
       eventType: type,
-      lapNumber: (lastLap?.lap_number ?? 0) + 1,
+      lapNumber,
       elapsedMs: Math.round(totalElapsed(s, now)),
       notes: note.trim() || null,
     });
     setNote("");
     setTrackState(nextState);
     buzz();
-    toast({ message: `${type} registrado`, tone: "success", duration: 1800 });
+    // La ficha de boxes que se abre ya confirma el Pit In: sin aviso encima.
+    if (type === "Pit In") setPitStop({ eventId, lapNumber });
+    else toast({ message: `${type} registrado`, tone: "success", duration: 1800 });
   }
 
   function onDelete(lap: Lap) {
@@ -631,8 +642,19 @@ export function TimingTab({
         </Card>
       </div>
 
-      {lightsOpen ? (
-        <StartLights onGo={lightsOut} onCancel={() => setLightsOpen(false)} />
+      {lightsOpen ? <StartLights onGo={lightsOut} onCancel={() => setLightsOpen(false)} /> : null}
+
+      {pitStop ? (
+        <PitStopDialog
+          sessionId={session.id}
+          eventId={pitStop.eventId}
+          lapNumber={pitStop.lapNumber}
+          initial={pitStops.get(pitStop.eventId) ?? null}
+          onClose={() => setPitStop(null)}
+          onPitOut={
+            trackState === "Pit Lane" ? () => quickEvent("Pit Out", "Green Flag") : undefined
+          }
+        />
       ) : null}
 
       {editingLap ? (

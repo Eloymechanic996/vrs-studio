@@ -17,13 +17,21 @@ import {
   totalPitTimeMs,
 } from "@/lib/stats";
 import type { Lap, LapEvent, LapSector, Session, Setup } from "@/lib/supabase/types";
+import {
+  fromRow,
+  tempOrder,
+  WHEEL_FIELDS,
+  WHEEL_SHORT,
+  WHEELS,
+  type PitStopData,
+} from "@/lib/pit-stops";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 // Vercel corta las peticiones de más de 4,5 MB antes de llegar aquí.
 const MAX_TEMPLATE_BYTES = 4 * 1024 * 1024;
-const SHEET_NAMES = ["Resumen", "Tiempos", "Sectores", "Stints", "Eventos", "Setup"];
+const SHEET_NAMES = ["Resumen", "Tiempos", "Sectores", "Stints", "Eventos", "Boxes", "Setup"];
 
 /** Excel guarda los tiempos como fracción de día; así se pueden sumar y graficar. */
 const TIME_FORMAT = "[mm]:ss.000";
@@ -59,11 +67,13 @@ async function buildResponse(id: string, template: ArrayBuffer | null) {
   const { data: session } = await supabase.from("sessions").select("*").eq("id", id).maybeSingle();
   if (!session) return NextResponse.json({ error: "No encontrada" }, { status: 404 });
 
-  const [{ data: laps }, { data: events }, { data: setup }] = await Promise.all([
+  const [{ data: laps }, { data: events }, { data: setup }, { data: pitRows }] = await Promise.all([
     supabase.from("laps").select("*").eq("session_id", id).order("lap_number", { ascending: true }),
     supabase.from("events").select("*").eq("session_id", id).order("elapsed_ms", { ascending: true }),
     supabase.from("setups").select("*").eq("session_id", id).maybeSingle(),
+    supabase.from("pit_stops").select("*").eq("session_id", id),
   ]);
+  const pitStops = new Map((pitRows ?? []).map((r) => [r.event_id, fromRow(r)]));
 
   const lapList = laps ?? [];
   const eventList = events ?? [];
@@ -99,6 +109,7 @@ async function buildResponse(id: string, template: ArrayBuffer | null) {
     if (session.sectors_count > 0) buildSectorsSheet(wb, sectorsList, session.sectors_count);
     buildStintsSheet(wb, lapList, eventList);
     buildEventsSheet(wb, eventList);
+    if (pitStops.size > 0) buildPitSheet(wb, eventList, pitStops);
     buildSetupSheet(wb, setup);
     buffer = await wb.xlsx.writeBuffer();
   } catch {
@@ -312,6 +323,46 @@ function buildEventsSheet(wb: ExcelJS.Workbook, events: LapEvent[]) {
       at: new Date(ev.created_at).toLocaleString("es-ES", { timeZone: "Europe/Madrid" }),
     });
     row.getCell("e").numFmt = TIME_FORMAT;
+  }
+  styleHeader(sheet);
+}
+
+function buildPitSheet(wb: ExcelJS.Workbook, events: LapEvent[], stops: Map<string, PitStopData>) {
+  const sheet = wb.addWorksheet("Boxes");
+  const columns: { header: string; key: string; width: number }[] = [
+    { header: "Vuelta", key: "n", width: 9 },
+    { header: "Entrada", key: "e", width: 12 },
+    { header: "Comentarios del piloto", key: "c", width: 40 },
+  ];
+  const labels = { in: "int", mid: "med", out: "ext", p: "presión" } as const;
+  for (const w of WHEELS) {
+    for (const f of [...tempOrder("fr"), "p" as const]) {
+      columns.push({ header: `${WHEEL_SHORT[w]} ${labels[f]}`, key: `${w}_${f}`, width: f === "p" ? 11 : 8 });
+    }
+  }
+  columns.push(
+    { header: "Unidad presión", key: "u", width: 10 },
+    { header: "Daños", key: "d", width: 8 },
+    { header: "Qué daños", key: "dn", width: 30 },
+    { header: "Gasolina (L)", key: "f", width: 12 },
+    { header: "Ruedas nuevas", key: "t", width: 13 },
+  );
+  sheet.columns = columns;
+  for (const ev of events) {
+    const p = stops.get(ev.id);
+    if (!p) continue;
+    const values: Record<string, unknown> = {
+      n: ev.lap_number ?? "",
+      e: toExcelTime(ev.elapsed_ms),
+      c: p.driverComments ?? "",
+      u: p.pressureUnit,
+      d: p.damage ? "Sí" : "No",
+      dn: p.damageNotes ?? "",
+      f: p.fuelAddedL ?? "",
+      t: p.tyresChanged ? "Sí" : "No",
+    };
+    for (const w of WHEELS) for (const f of WHEEL_FIELDS) values[`${w}_${f}`] = p.tyres[w]?.[f] ?? "";
+    sheet.addRow(values).getCell("e").numFmt = TIME_FORMAT;
   }
   styleHeader(sheet);
 }

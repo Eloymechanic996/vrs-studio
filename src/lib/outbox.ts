@@ -2,13 +2,8 @@
 
 import { useSyncExternalStore } from "react";
 import { createClient } from "@/lib/supabase/client";
-import type {
-  EventType,
-  Lap,
-  LapEvent,
-  LapSector,
-  TrackState,
-} from "@/lib/supabase/types";
+import type { EventType, Lap, LapEvent, LapSector, TrackState } from "@/lib/supabase/types";
+import type { PitStopData } from "@/lib/pit-stops";
 
 /**
  * Cola local de vueltas y eventos. Todo lo que se marca en pista se guarda aquí
@@ -41,7 +36,15 @@ export interface EventOp extends BaseOp {
   notes: string | null;
 }
 
-export type OutboxOp = LapOp | EventOp;
+/**
+ * Ficha de parada. Cada guardado es una operación nueva (con su propio id) y
+ * pisa la ficha entera en el servidor: si se corrige antes de enviarse, gana la última.
+ */
+export interface PitOp extends BaseOp, PitStopData {
+  kind: "pit";
+}
+
+export type OutboxOp = LapOp | EventOp | PitOp;
 
 const STORAGE_KEY = "vrs:outbox:v1";
 const SYNCED_TTL_MS = 2 * 60 * 1000;
@@ -118,8 +121,18 @@ export function enqueueMany(ops: OutboxOp[]) {
   void flushOutbox();
 }
 
+/** Guarda una ficha de parada. Los intentos fallidos anteriores de la misma parada sobran. */
+export function enqueuePit(op: PitOp) {
+  mutate((list) => [
+    ...list.filter((o) => !(o.kind === "pit" && o.eventId === op.eventId && o.error)),
+    op,
+  ]);
+  void flushOutbox();
+}
+
 export function removeOp(id: string) {
-  mutate((list) => list.filter((op) => op.id !== id));
+  // Quitar un Pit In sin enviar se lleva también su ficha de parada.
+  mutate((list) => list.filter((op) => op.id !== id && !(op.kind === "pit" && op.eventId === id)));
 }
 
 export function retryOp(id: string) {
@@ -160,6 +173,23 @@ async function sendOp(op: OutboxOp) {
       p_notes: op.notes ?? undefined,
       p_sectors: op.sectors ?? undefined,
     });
+    return error;
+  }
+  if (op.kind === "pit") {
+    const { error } = await supabase.from("pit_stops").upsert(
+      {
+        event_id: op.eventId,
+        session_id: op.sessionId,
+        driver_comments: op.driverComments,
+        tyres: op.tyres,
+        pressure_unit: op.pressureUnit,
+        damage: op.damage,
+        damage_notes: op.damageNotes,
+        fuel_added_l: op.fuelAddedL,
+        tyres_changed: op.tyresChanged,
+      },
+      { onConflict: "event_id" },
+    );
     return error;
   }
   const { error } = await supabase.from("events").upsert(
@@ -207,9 +237,11 @@ export function flushOutbox(): Promise<void> {
   if (!flushing) {
     // Se marca como "enviando" antes de empezar: si durante el arranque se añade
     // otra operación, no se lanza un segundo envío en paralelo.
-    flushing = Promise.resolve().then(runFlush).finally(() => {
-      flushing = null;
-    });
+    flushing = Promise.resolve()
+      .then(runFlush)
+      .finally(() => {
+        flushing = null;
+      });
   }
   return flushing;
 }
@@ -291,4 +323,50 @@ export function mergeEvents(
     })),
   ];
   return { events, pendingIds: new Set(pending.map((p) => p.id)) };
+}
+
+/**
+ * Fichas de parada por evento: lo último guardado en este dispositivo manda
+ * sobre lo del servidor (puede que aún no se haya enviado).
+ */
+export function mergePitStops(
+  server: PitStopData[],
+  queue: OutboxOp[],
+  sessionId: string,
+): {
+  stops: Map<string, PitStopData>;
+  pendingIds: Set<string>;
+  /** Parada → operación que falló (para reintentar) y el motivo. */
+  failed: Map<string, { opId: string; error: string }>;
+} {
+  const stops = new Map(server.map((p) => [p.eventId, p]));
+  const pendingIds = new Set<string>();
+  const failed = new Map<string, { opId: string; error: string }>();
+  for (const op of queue) {
+    if (op.kind !== "pit" || op.sessionId !== sessionId) continue;
+    const {
+      eventId,
+      driverComments,
+      tyres,
+      pressureUnit,
+      damage,
+      damageNotes,
+      fuelAddedL,
+      tyresChanged,
+    } = op;
+    stops.set(eventId, {
+      eventId,
+      driverComments,
+      tyres,
+      pressureUnit,
+      damage,
+      damageNotes,
+      fuelAddedL,
+      tyresChanged,
+    });
+    if (!op.synced) pendingIds.add(eventId);
+    if (op.error) failed.set(eventId, { opId: op.id, error: op.error });
+    else failed.delete(eventId);
+  }
+  return { stops, pendingIds, failed };
 }

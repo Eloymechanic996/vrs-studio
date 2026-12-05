@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Clock, Plus, Trash2 } from "lucide-react";
+import { Clock, Plus, RefreshCw, Trash2, Wrench } from "lucide-react";
 import { deleteEvent } from "@/app/(app)/actions";
 import { useToast } from "@/components/toast";
 import { Badge } from "@/components/ui/badge";
@@ -13,10 +13,12 @@ import { Notice } from "@/components/ui/notice";
 import type { Stopwatch } from "@/hooks/use-stopwatch";
 import { useUndoableDelete } from "@/hooks/use-undoable-delete";
 import { EVENT_TYPE_LABELS, EVENT_TYPES } from "@/lib/labels";
-import { enqueue, removeOp } from "@/lib/outbox";
+import { enqueue, removeOp, retryOp } from "@/lib/outbox";
 import { totalElapsed } from "@/lib/stopwatch";
 import type { EventType, Lap, LapEvent, Session } from "@/lib/supabase/types";
-import { formatLapTime, parseLapTime } from "@/lib/utils";
+import { cn, formatLapTime, parseLapTime } from "@/lib/utils";
+import { hasContent, pitSummary, type PitStopData } from "@/lib/pit-stops";
+import { PitStopDialog } from "./pit-stop-dialog";
 
 function eventVariant(t: EventType) {
   if (t.startsWith("Safety")) return "info" as const;
@@ -32,12 +34,18 @@ export function EventsTab({
   pendingIds,
   laps,
   stopwatch,
+  pitStops,
+  pendingPitIds,
+  failedPits,
 }: {
   session: Session;
   events: LapEvent[];
   pendingIds: Set<string>;
   laps: Lap[];
   stopwatch: Stopwatch;
+  pitStops: Map<string, PitStopData>;
+  pendingPitIds: Set<string>;
+  failedPits: Map<string, { opId: string; error: string }>;
 }) {
   const router = useRouter();
   const toast = useToast();
@@ -46,18 +54,21 @@ export function EventsTab({
   const [lapNumber, setLapNumber] = useState("");
   const [notes, setNotes] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [pitFor, setPitFor] = useState<LapEvent | null>(null);
 
   const { hidden, remove } = useUndoableDelete(async (eventId) => {
     const result = await deleteEvent(session.id, eventId).catch(() => null);
     if (!result?.ok) {
-      toast({ message: result?.error ?? "Sin conexión: no se pudo borrar el evento.", tone: "error" });
+      toast({
+        message: result?.error ?? "Sin conexión: no se pudo borrar el evento.",
+        tone: "error",
+      });
     }
     router.refresh();
   });
 
   const events = useMemo(
-    () =>
-      allEvents.filter((e) => !hidden.has(e.id)).sort((a, b) => a.elapsed_ms - b.elapsed_ms),
+    () => allEvents.filter((e) => !hidden.has(e.id)).sort((a, b) => a.elapsed_ms - b.elapsed_ms),
     [allEvents, hidden],
   );
 
@@ -75,16 +86,27 @@ export function EventsTab({
       return;
     }
     setError(null);
+    const event = {
+      id: crypto.randomUUID(),
+      session_id: session.id,
+      created_at: new Date().toISOString(),
+      event_type: type,
+      lap_number: lap ?? (laps[laps.length - 1]?.lap_number ?? 0) + 1,
+      elapsed_ms: ms,
+      notes: notes.trim() || null,
+    };
     enqueue({
       kind: "event",
-      id: crypto.randomUUID(),
+      id: event.id,
       sessionId: session.id,
-      createdAt: new Date().toISOString(),
+      createdAt: event.created_at,
       eventType: type,
-      lapNumber: lap ?? (laps[laps.length - 1]?.lap_number ?? 0) + 1,
+      lapNumber: event.lap_number,
       elapsedMs: ms,
-      notes: notes.trim() || null,
+      notes: event.notes,
     });
+    // Un Pit In apuntado a mano también abre su ficha de parada.
+    if (type === "Pit In") setPitFor(event);
     setElapsed("");
     setLapNumber("");
     setNotes("");
@@ -170,17 +192,46 @@ export function EventsTab({
                         </Badge>
                         {/* En móvil la nota va aquí, debajo del tipo: no cabe una columna más. */}
                         {ev.notes ? (
-                          <p className="mt-1 break-words text-xs text-muted sm:hidden">{ev.notes}</p>
+                          <p className="mt-1 break-words text-xs text-muted sm:hidden">
+                            {ev.notes}
+                          </p>
+                        ) : null}
+                        {ev.event_type === "Pit In" ? (
+                          <PitSummaryLine
+                            stop={pitStops.get(ev.id)}
+                            pending={pendingPitIds.has(ev.id)}
+                            failed={failedPits.get(ev.id)}
+                          />
                         ) : null}
                       </td>
-                      <td className="px-2 py-2 tabular text-muted sm:px-3">{ev.lap_number ?? "-"}</td>
-                      <td className="px-2 py-2 tabular text-muted sm:px-3">{formatLapTime(ev.elapsed_ms)}</td>
-                      <td className="hidden px-3 py-2 text-xs text-muted sm:table-cell">{ev.notes || "-"}</td>
-                      <td className="px-1 py-1 text-right sm:px-3">
+                      <td className="px-2 py-2 tabular text-muted sm:px-3">
+                        {ev.lap_number ?? "-"}
+                      </td>
+                      <td className="px-2 py-2 tabular text-muted sm:px-3">
+                        {formatLapTime(ev.elapsed_ms)}
+                      </td>
+                      <td className="hidden px-3 py-2 text-xs text-muted sm:table-cell">
+                        {ev.notes || "-"}
+                      </td>
+                      <td className="whitespace-nowrap px-1 py-1 text-right sm:px-3">
+                        {ev.event_type === "Pit In" ? (
+                          <button
+                            type="button"
+                            onClick={() => setPitFor(ev)}
+                            className={cn(
+                              "inline-grid h-7 w-7 place-items-center rounded hover:bg-accent/10 hover:text-accent pointer-coarse:h-10 pointer-coarse:w-10",
+                              pitStops.has(ev.id) ? "text-accent" : "text-muted",
+                            )}
+                            aria-label={`Ficha de la parada (vuelta ${ev.lap_number ?? "-"})`}
+                            title="Ficha de la parada"
+                          >
+                            <Wrench className="h-3.5 w-3.5" />
+                          </button>
+                        ) : null}
                         <button
                           type="button"
                           onClick={() => onDelete(ev)}
-                          className="grid h-7 w-7 place-items-center rounded text-muted hover:bg-danger/10 hover:text-danger pointer-coarse:h-10 pointer-coarse:w-10"
+                          className="inline-grid h-7 w-7 place-items-center rounded text-muted hover:bg-danger/10 hover:text-danger pointer-coarse:h-10 pointer-coarse:w-10"
                           aria-label="Borrar evento"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
@@ -194,6 +245,55 @@ export function EventsTab({
           )}
         </CardContent>
       </Card>
+
+      {pitFor ? (
+        <PitStopDialog
+          sessionId={session.id}
+          eventId={pitFor.id}
+          lapNumber={pitFor.lap_number}
+          initial={pitStops.get(pitFor.id) ?? null}
+          onClose={() => setPitFor(null)}
+        />
+      ) : null}
     </div>
+  );
+}
+
+function PitSummaryLine({
+  stop,
+  pending,
+  failed,
+}: {
+  stop: PitStopData | undefined;
+  pending: boolean;
+  failed: { opId: string; error: string } | undefined;
+}) {
+  if (failed) {
+    return (
+      <p
+        className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-danger"
+        title={failed.error}
+      >
+        No se pudo guardar la ficha.
+        <button
+          type="button"
+          onClick={() => retryOp(failed.opId)}
+          className="inline-flex min-h-8 items-center gap-1 font-medium underline pointer-coarse:min-h-10"
+        >
+          <RefreshCw className="h-3 w-3" /> Reintentar
+        </button>
+      </p>
+    );
+  }
+  if (!stop || !hasContent(stop)) {
+    return <p className="mt-1 text-xs text-muted/70">Sin ficha de parada</p>;
+  }
+  return (
+    <p className="mt-1 max-w-xs break-words text-xs text-muted">
+      {pending ? (
+        <Clock className="mr-1 inline h-3 w-3 align-[-2px]" aria-label="Pendiente de enviar" />
+      ) : null}
+      {pitSummary(stop)}
+    </p>
   );
 }

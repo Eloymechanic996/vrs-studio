@@ -1,0 +1,383 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { Fuel, LogOut, Wrench, X } from "lucide-react";
+import { useToast } from "@/components/toast";
+import { Button } from "@/components/ui/button";
+import { Input, Label, Textarea } from "@/components/ui/input";
+import { Notice } from "@/components/ui/notice";
+import { Segmented } from "@/components/ui/segmented";
+import { enqueuePit } from "@/lib/outbox";
+import {
+  COMMENTS_MAX,
+  DAMAGE_NOTES_MAX,
+  DAMAGE_PARTS,
+  FUEL_MAX_L,
+  numberToField,
+  parseDecimal,
+  PRESSURE_RANGE,
+  TEMP_LABELS,
+  TEMP_RANGE,
+  tempOrder,
+  WHEEL_FIELDS,
+  WHEEL_LABELS,
+  WHEEL_SHORT,
+  WHEELS,
+  type PitStopData,
+  type PressureUnit,
+  type Tyres,
+  type Wheel,
+  type WheelField,
+} from "@/lib/pit-stops";
+
+const UNIT_KEY = "vrs:pit-pressure-unit";
+type TyreText = Record<Wheel, Record<WheelField, string>>;
+
+function readUnit(): PressureUnit {
+  try {
+    return localStorage.getItem(UNIT_KEY) === "psi" ? "psi" : "bar";
+  } catch {
+    return "bar";
+  }
+}
+
+/**
+ * Ficha de la parada en boxes. Se abre sola al pulsar Pit In y también desde
+ * la lista de eventos para completarla o corregirla después.
+ */
+export function PitStopDialog({
+  sessionId,
+  eventId,
+  lapNumber,
+  initial,
+  onClose,
+  onPitOut,
+}: {
+  sessionId: string;
+  eventId: string;
+  lapNumber: number | null;
+  initial: PitStopData | null;
+  onClose: () => void;
+  /** Si el coche sigue en boxes: guardar y marcar la salida en un solo toque. */
+  onPitOut?: () => void;
+}) {
+  const toast = useToast();
+  const formRef = useRef<HTMLFormElement>(null);
+  const [comments, setComments] = useState(initial?.driverComments ?? "");
+  const [tyres, setTyres] = useState<TyreText>(() => {
+    const t = {} as TyreText;
+    for (const w of WHEELS) {
+      t[w] = {} as Record<WheelField, string>;
+      for (const f of WHEEL_FIELDS) t[w][f] = numberToField(initial?.tyres[w]?.[f]);
+    }
+    return t;
+  });
+  const [unit, setUnit] = useState<PressureUnit>(() => initial?.pressureUnit ?? readUnit());
+  const [damage, setDamage] = useState(initial?.damage ?? false);
+  const [damageNotes, setDamageNotes] = useState(initial?.damageNotes ?? "");
+  const [fuel, setFuel] = useState(numberToField(initial?.fuelAddedL));
+  const [tyresChanged, setTyresChanged] = useState(initial?.tyresChanged ?? false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    // Detrás del diálogo la página no se mueve al deslizar.
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = overflow;
+    };
+  }, [onClose]);
+
+  function setTyre(w: Wheel, f: WheelField, value: string) {
+    setTyres((t) => ({ ...t, [w]: { ...t[w], [f]: value } }));
+  }
+
+  /** Enter salta al siguiente número: se rellenan las 16 casillas sin tocar la pantalla. */
+  function nextOnEnter(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    const inputs = [
+      ...(formRef.current?.querySelectorAll<HTMLInputElement>("input[data-next]") ?? []),
+    ];
+    const i = inputs.indexOf(e.currentTarget);
+    if (i >= 0 && i < inputs.length - 1) inputs[i + 1].focus();
+    else e.currentTarget.blur();
+  }
+
+  function addPart(part: string) {
+    setDamageNotes((n) => {
+      const list = n
+        .split(",")
+        .map((x) => x.trim())
+        .filter(Boolean);
+      if (list.some((x) => x.toLowerCase() === part.toLowerCase())) return n;
+      return [...list, part].join(", ").slice(0, DAMAGE_NOTES_MAX);
+    });
+  }
+
+  function build(): PitStopData | string {
+    const parsed: Tyres = {};
+    for (const w of WHEELS) {
+      for (const f of WHEEL_FIELDS) {
+        const v = parseDecimal(tyres[w][f]);
+        if (v === null) continue;
+        const range = f === "p" ? PRESSURE_RANGE[unit] : TEMP_RANGE;
+        const what = f === "p" ? `la presión` : `la temperatura ${TEMP_LABELS[f].toLowerCase()}`;
+        if (v === "invalid" || v < range.min || v > range.max) {
+          return `Revisa ${what} de la rueda ${WHEEL_LABELS[w].toLowerCase()} (entre ${range.min} y ${range.max}${f === "p" ? ` ${unit}` : " °C"}).`;
+        }
+        (parsed[w] ??= {})[f] = v;
+      }
+    }
+    const fuelValue = parseDecimal(fuel);
+    if (
+      fuelValue === "invalid" ||
+      (fuelValue !== null && (fuelValue < 0 || fuelValue > FUEL_MAX_L))
+    ) {
+      return `Revisa la gasolina: litros entre 0 y ${FUEL_MAX_L}.`;
+    }
+    return {
+      eventId,
+      driverComments: comments.trim().slice(0, COMMENTS_MAX) || null,
+      tyres: parsed,
+      pressureUnit: unit,
+      damage,
+      damageNotes: damage ? damageNotes.trim().slice(0, DAMAGE_NOTES_MAX) || null : null,
+      fuelAddedL: fuelValue === null ? null : Math.round(fuelValue * 10) / 10,
+      tyresChanged,
+    };
+  }
+
+  function save(thenPitOut: boolean) {
+    const data = build();
+    if (typeof data === "string") {
+      setError(data);
+      return;
+    }
+    try {
+      localStorage.setItem(UNIT_KEY, unit);
+    } catch {
+      // Recordar la unidad es solo una comodidad.
+    }
+    enqueuePit({
+      kind: "pit",
+      id: crypto.randomUUID(),
+      sessionId,
+      createdAt: new Date().toISOString(),
+      ...data,
+    });
+    toast({ message: "Parada guardada", tone: "success", duration: 1800 });
+    onClose();
+    if (thenPitOut) onPitOut?.();
+  }
+
+  const numberInput = (w: Wheel, f: WheelField, label: string, placeholder: string) => (
+    <label className="flex min-w-0 flex-col items-center gap-1">
+      <span className="text-[10px] font-medium uppercase tracking-wide text-muted">{label}</span>
+      <Input
+        data-next
+        inputMode="decimal"
+        enterKeyHint="next"
+        autoComplete="off"
+        aria-label={`${WHEEL_LABELS[w]}: ${f === "p" ? "presión" : `temperatura ${TEMP_LABELS[f as Exclude<WheelField, "p">].toLowerCase()}`}`}
+        value={tyres[w][f]}
+        onChange={(e) => setTyre(w, f, e.target.value)}
+        onKeyDown={nextOnEnter}
+        placeholder={placeholder}
+        className="h-11 px-1 text-center tabular"
+      />
+    </label>
+  );
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 sm:items-center sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Parada en boxes"
+      onClick={onClose}
+    >
+      <form
+        ref={formRef}
+        onSubmit={(e) => {
+          e.preventDefault();
+          save(false);
+        }}
+        onClick={(e) => e.stopPropagation()}
+        className="flex max-h-[100dvh] w-full max-w-2xl flex-col rounded-t-2xl border border-border bg-surface shadow-2xl sm:max-h-[92dvh] sm:rounded-2xl"
+      >
+        <header className="flex items-center justify-between gap-3 border-b border-border px-4 py-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:pt-3">
+          <div className="min-w-0">
+            <h2 className="flex items-center gap-2 text-base font-semibold">
+              <Wrench className="h-4 w-4 shrink-0 text-accent" />
+              Parada en boxes
+            </h2>
+            <p className="text-xs text-muted">
+              {lapNumber !== null ? `Vuelta ${lapNumber} · ` : ""}Todo es opcional: rellena lo que
+              tengas.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Cerrar sin guardar"
+            className="grid h-10 w-10 shrink-0 place-items-center rounded-md text-muted hover:bg-surface-hover hover:text-foreground"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </header>
+
+        <div className="grid gap-5 overflow-y-auto overscroll-contain px-4 py-4">
+          <section className="grid gap-1.5">
+            <Label htmlFor="pit-comments">Comentarios del piloto</Label>
+            <Textarea
+              id="pit-comments"
+              value={comments}
+              onChange={(e) => setComments(e.target.value)}
+              maxLength={COMMENTS_MAX}
+              rows={2}
+              placeholder="Subviraje en lentas, frena tarde la 3…"
+            />
+          </section>
+
+          <section className="grid gap-2">
+            <div className="flex flex-wrap items-end justify-between gap-2">
+              <div>
+                <h3 className="text-xs font-medium uppercase tracking-wider text-muted">
+                  Neumáticos
+                </h3>
+                <p className="text-xs text-muted">
+                  Temperatura en °C · Enter pasa a la siguiente casilla
+                </p>
+              </div>
+              <div className="w-36">
+                <Segmented<PressureUnit>
+                  label="Unidad de presión"
+                  value={unit}
+                  onChange={setUnit}
+                  options={[
+                    { value: "bar", label: "bar" },
+                    { value: "psi", label: "psi" },
+                  ]}
+                />
+              </div>
+            </div>
+            {/* Como se ven las ruedas desde arriba: delante arriba, izquierda a la izquierda. */}
+            <div className="grid gap-2 min-[520px]:grid-cols-2">
+              {WHEELS.map((w) => (
+                <fieldset key={w} className="min-w-0 rounded-lg border border-border p-2.5">
+                  <legend className="px-1 text-xs font-semibold">
+                    <span className="mr-1.5 rounded bg-accent/15 px-1.5 py-0.5 text-accent">
+                      {WHEEL_SHORT[w]}
+                    </span>
+                    {WHEEL_LABELS[w]}
+                  </legend>
+                  <div className="grid grid-cols-[repeat(3,minmax(0,1fr))_minmax(0,1.15fr)] gap-1.5">
+                    {tempOrder(w).map((f) =>
+                      numberInput(w, f, TEMP_LABELS[f].slice(0, 3) + ".", "°C"),
+                    )}
+                    {numberInput(w, "p", `Presión`, unit)}
+                  </div>
+                </fieldset>
+              ))}
+            </div>
+          </section>
+
+          <section className="grid gap-2">
+            <h3 className="text-xs font-medium uppercase tracking-wider text-muted">
+              Estado del coche
+            </h3>
+            <Segmented<"ok" | "damage">
+              label="Estado del coche"
+              value={damage ? "damage" : "ok"}
+              onChange={(v) => setDamage(v === "damage")}
+              options={[
+                { value: "ok", label: "Sin daños" },
+                { value: "damage", label: "Con daños" },
+              ]}
+            />
+            {damage ? (
+              <div className="grid gap-2">
+                <div className="flex flex-wrap gap-1.5">
+                  {DAMAGE_PARTS.map((part) => (
+                    <button
+                      key={part}
+                      type="button"
+                      onClick={() => addPart(part)}
+                      className="min-h-9 rounded-full border border-border px-3 text-xs text-muted hover:border-accent/50 hover:text-foreground pointer-coarse:min-h-10"
+                    >
+                      + {part}
+                    </button>
+                  ))}
+                </div>
+                <Textarea
+                  aria-label="Qué daños tiene"
+                  value={damageNotes}
+                  onChange={(e) => setDamageNotes(e.target.value)}
+                  maxLength={DAMAGE_NOTES_MAX}
+                  rows={2}
+                  placeholder="¿Qué daños? Toca las piezas o escríbelo"
+                />
+              </div>
+            ) : null}
+          </section>
+
+          <section className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-1.5">
+              <Label htmlFor="pit-fuel" className="flex items-center gap-1.5">
+                <Fuel className="h-3.5 w-3.5" /> Gasolina añadida (litros)
+              </Label>
+              <Input
+                id="pit-fuel"
+                data-next
+                inputMode="decimal"
+                enterKeyHint="done"
+                autoComplete="off"
+                value={fuel}
+                onChange={(e) => setFuel(e.target.value)}
+                onKeyDown={nextOnEnter}
+                placeholder="Vacío = no se ha echado"
+              />
+            </div>
+            <div className="grid gap-1.5">
+              <Label>Cambio de ruedas</Label>
+              <Segmented<"no" | "yes">
+                label="Cambio de ruedas"
+                value={tyresChanged ? "yes" : "no"}
+                onChange={(v) => setTyresChanged(v === "yes")}
+                options={[
+                  { value: "no", label: "No" },
+                  { value: "yes", label: "Sí, nuevas" },
+                ]}
+              />
+            </div>
+          </section>
+
+          {error ? <Notice tone="error">{error}</Notice> : null}
+        </div>
+
+        {/* Dos botones iguales que caben en una fila del móvil; la X de arriba cierra sin guardar. */}
+        <footer className="grid grid-cols-2 gap-2 border-t border-border px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:flex sm:justify-end sm:pb-3">
+          {onPitOut ? (
+            <Button type="button" variant="secondary" onClick={() => save(true)} className="px-2">
+              <LogOut className="h-4 w-4 shrink-0" />
+              Guardar y Pit Out
+            </Button>
+          ) : (
+            <Button type="button" variant="ghost" onClick={onClose}>
+              Cancelar
+            </Button>
+          )}
+          <Button type="submit" className="sm:min-w-32">
+            Guardar
+          </Button>
+        </footer>
+      </form>
+    </div>
+  );
+}

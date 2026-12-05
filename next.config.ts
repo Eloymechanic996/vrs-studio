@@ -20,6 +20,8 @@ const contentSecurityPolicy = [
 
 const baseConfig: NextConfig = {
   reactStrictMode: true,
+  // Memoriza los componentes solo: marcar una vuelta ya no repinta toda la página.
+  reactCompiler: true,
   turbopack: {
     root: __dirname,
   },

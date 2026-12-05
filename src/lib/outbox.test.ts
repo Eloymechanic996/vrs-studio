@@ -45,3 +45,59 @@ describe("cola sin conexión con dos pestañas", () => {
     expect(ids).toEqual(["A1", "B1", "A2"]);
   });
 });
+
+function pitOp(id: string, eventId: string, fuel: number, error?: string) {
+  return {
+    kind: "pit" as const,
+    id,
+    sessionId: "s",
+    createdAt: "",
+    eventId,
+    driverComments: null,
+    tyres: {},
+    pressureUnit: "bar" as const,
+    damage: false,
+    damageNotes: null,
+    fuelAddedL: fuel,
+    tyresChanged: false,
+    error,
+  };
+}
+
+describe("fichas de parada en la cola", () => {
+  it("gana la última ficha guardada y un fallo anterior se descarta", async () => {
+    const { enqueuePit, mergePitStops } = await import("./outbox");
+    store.set("vrs:outbox:v1", JSON.stringify([pitOp("p1", "ev1", 5, "falló")]));
+    enqueuePit(pitOp("p2", "ev1", 8));
+    const queue = JSON.parse(store.get("vrs:outbox:v1") ?? "[]");
+    expect(queue.map((o: { id: string }) => o.id)).toEqual(["p2"]);
+    const merged = mergePitStops([{ ...pitOp("x", "ev1", 1), eventId: "ev1" }], queue, "s");
+    expect(merged.stops.get("ev1")?.fuelAddedL).toBe(8);
+    expect(merged.pendingIds.has("ev1")).toBe(true);
+    expect(merged.failed.size).toBe(0);
+  });
+
+  it("quitar un Pit In sin enviar se lleva su ficha", async () => {
+    const { removeOp } = await import("./outbox");
+    store.set(
+      "vrs:outbox:v1",
+      JSON.stringify([
+        {
+          kind: "event",
+          id: "ev2",
+          sessionId: "s",
+          createdAt: "",
+          eventType: "Pit In",
+          lapNumber: 1,
+          elapsedMs: 0,
+          notes: null,
+        },
+        pitOp("p3", "ev2", 3),
+        pitOp("p4", "otro", 3),
+      ]),
+    );
+    removeOp("ev2");
+    const ids = JSON.parse(store.get("vrs:outbox:v1") ?? "[]").map((o: { id: string }) => o.id);
+    expect(ids).toEqual(["p4"]);
+  });
+});

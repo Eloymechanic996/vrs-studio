@@ -23,6 +23,8 @@ type DisplayProps = {
 };
 
 const ZERO = "00:00.000";
+/** 30 fotogramas por segundo: las milésimas siguen vivas y el móvil trabaja la mitad. */
+const FRAME_MS = 33;
 const LEDS = 12;
 
 /** "+0.556" / "−1.204" para deltas en milisegundos. */
@@ -66,8 +68,29 @@ export function StopwatchDisplay({
     const vbars = all<HTMLElement>("[data-vbar]");
 
     let frame = 0;
+    let last = 0;
+    // Fuera de la pantalla (otra pestaña de la sesión, o desplazado hacia abajo) no se pinta.
+    let visible = true;
+    const observer =
+      typeof IntersectionObserver === "undefined"
+        ? null
+        : new IntersectionObserver(([entry]) => {
+            const was = visible;
+            visible = entry.isIntersecting;
+            if (visible && !was && state.runningSince !== null) {
+              cancelAnimationFrame(frame);
+              frame = requestAnimationFrame(paint);
+            }
+          });
+    observer?.observe(root);
+
     const paint = () => {
       const now = Date.now();
+      if (state.runningSince !== null && (!visible || now - last < FRAME_MS)) {
+        if (visible) frame = requestAnimationFrame(paint);
+        return;
+      }
+      last = now;
       const lap = lapElapsed(state, now);
       const main = useSectors ? sectorElapsed(state, now) : lap;
       const total = totalElapsed(state, now);
@@ -112,14 +135,18 @@ export function StopwatchDisplay({
       if (state.runningSince !== null) frame = requestAnimationFrame(paint);
     };
     paint();
-    return () => cancelAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer?.disconnect();
+    };
   }, [state, useSectors, style, bestMs]);
 
   const title = useSectors ? "Sector en curso" : "Vuelta en curso";
   const lastDelta = lastLapMs !== null && bestMs ? lastLapMs - bestMs : null;
 
   return (
-    <div ref={rootRef} className="w-full" aria-live="off">
+    // contain: los números cambian 30 veces por segundo sin recolocar el resto de la página.
+    <div ref={rootRef} className="w-full [contain:layout_style]" aria-live="off">
       {style === "dash" ? (
         <DashClock running={running} title={title} bestMs={bestMs} lastLapMs={lastLapMs} lastDelta={lastDelta} lapNumber={lapNumber} />
       ) : style === "pitboard" ? (

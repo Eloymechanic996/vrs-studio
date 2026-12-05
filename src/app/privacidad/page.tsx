@@ -11,7 +11,8 @@ export default function PrivacyPage() {
       <h2 className="mt-6 font-semibold">Qué datos se guardan</h2>
       <p className="mt-1 text-muted">
         Tu correo y una contraseña cifrada para iniciar sesión, los datos de perfil que quieras
-        añadir (nombre, equipo, dorsal, foto…) y lo que registres: sesiones, vueltas, eventos,
+        añadir (nombre, equipo, dorsal, foto…) y lo que registres: sesiones, vueltas, eventos, fichas
+        de parada en boxes,
         setup y preferencias. No se usan cookies publicitarias; solo las
         necesarias para mantener tu sesión iniciada.
       </p>
@@ -26,7 +27,7 @@ export default function PrivacyPage() {
       <p className="mt-1 text-muted">
         Tus datos son privados y solo accesibles desde tu cuenta. Si activas el enlace público de
         una sesión, quien tenga el enlace verá su nombre, modalidad, circuito, piloto, fecha y
-        tiempos. El setup y las notas de la sesión no se comparten.
+        tiempos. El setup, las fichas de boxes y las notas de la sesión no se comparten.
       </p>
 
       <h2 className="mt-6 font-semibold">Tus derechos</h2>
@@ -37,7 +38,7 @@ export default function PrivacyPage() {
       </p>
 
       <p className="mt-8">
-        <Link href="/" className="text-accent hover:underline">
+        <Link href="/" className="inline-flex min-h-10 items-center text-accent hover:underline pointer-fine:min-h-0">
           Volver a VRS Studio
         </Link>
       </p>
