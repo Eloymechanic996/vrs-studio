@@ -121,12 +121,15 @@ const LAND = { width: 844, height: 390, deviceScaleFactor: 2, isMobile: true, ha
     await p.screenshot({ path: path.join(__dirname, "out", "tyre-sets.png"), fullPage: true });
 
     // ---- Sin cobertura: crear un juego y que se envíe al volver
-    await p.setOfflineMode(true);
+    // Chrome nuevo ya no admite setOfflineMode: se usa la orden equivalente.
+    const net = await p.createCDPSession(); await net.send("Network.enable");
+    const offline = async (on) => { try { await p.setOfflineMode(on); } catch { await net.send("Network.overrideNetworkState", { offline: on, latency: 0, downloadThroughput: -1, uploadThroughput: -1 }); } };
+    await offline(true);
     await tap(/^Nuevo juego$/);
     await typeIn('input[aria-label="Nombre del juego"]', "Lluvia");
     await tap(/^Crear juego$/); await sleep(800);
     check("sin cobertura el juego sale ya en la lista, pendiente", /Lluvia/.test(await body()) && /Enviando/.test(await body()));
-    await p.setOfflineMode(false);
+    await offline(false);
     await p.evaluate(() => window.dispatchEvent(new Event("online")));
     v = await waitSets((x) => x.some((t) => t.name === "Lluvia"));
     check("al volver la cobertura llega al servidor", v.some((t) => t.name === "Lluvia"));

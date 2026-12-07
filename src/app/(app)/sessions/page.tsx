@@ -92,7 +92,7 @@ export default async function DashboardPage({
     if (type) sp.set("type", type);
     if (n > 1) sp.set("page", String(n));
     const s = sp.toString();
-    return s ? `/?${s}` : "/";
+    return s ? `/sessions?${s}` : "/sessions";
   };
 
   // Página que no existe (?page=99): a la última que sí tiene sesiones.
@@ -194,7 +194,7 @@ export default async function DashboardPage({
               Tus datos siguen guardados. Comprueba la conexión y recarga la página.
             </CardDescription>
             <Link
-              href="/"
+              href="/sessions"
               className={cn(buttonVariants({ variant: "secondary", size: "md" }), "mt-2")}
             >
               Reintentar

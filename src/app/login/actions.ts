@@ -36,7 +36,7 @@ export async function signInWithPassword(formData: FormData) {
   if (error) back("", "error", errorMessage(error.message));
 
   revalidatePath("/", "layout");
-  redirect("/");
+  redirect("/sessions");
 }
 
 export async function signUpWithPassword(formData: FormData) {
@@ -50,13 +50,13 @@ export async function signUpWithPassword(formData: FormData) {
   const { error, data } = await supabase.auth.signUp({
     email,
     password,
-    options: { emailRedirectTo: await confirmUrl("/") },
+    options: { emailRedirectTo: await confirmUrl("/sessions") },
   });
   if (error) back("signup", "error", errorMessage(error.message));
 
   if (data.session) {
     revalidatePath("/", "layout");
-    redirect("/");
+    redirect("/sessions");
   }
 
   back("", "notice", M.checkEmail);
@@ -92,5 +92,5 @@ export async function setNewPassword(formData: FormData) {
   const { error } = await supabase.auth.updateUser({ password });
   if (error) again(M.passwordRejected);
   revalidatePath("/", "layout");
-  redirect("/");
+  redirect("/sessions");
 }

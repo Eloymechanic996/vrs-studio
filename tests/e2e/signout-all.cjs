@@ -25,7 +25,7 @@ const checks = []; const check = (n, ok, d = "") => { checks.push(!!ok); console
     for (const p of [pa, pb]) { p.on("pageerror", (e) => errors.push(e.message)); await p.evaluateOnNewDocument(() => { try { localStorage.setItem("vrs:install-dismissed-at", String(Date.now())); } catch {} }); }
     await pa.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
     await pb.setViewport({ width: 1280, height: 800 });
-    await pb.goto(`${BASE}/`, { waitUntil: "networkidle2" });
+    await pb.goto(`${BASE}/sessions`, { waitUntil: "networkidle2" });
     check("el PC (B) está dentro antes", !new URL(pb.url()).pathname.startsWith("/login"), pb.url());
     await pa.goto(`${BASE}/settings`, { waitUntil: "networkidle2" });
     await pa.evaluate(() => [...document.querySelectorAll("h3")].find((h) => /todos los dispositivos/.test(h.textContent)).scrollIntoView({ block: "center" }));
@@ -45,9 +45,9 @@ const checks = []; const check = (n, ok, d = "") => { checks.push(!!ok); console
     await pa.waitForFunction(() => location.pathname.startsWith("/login"), { timeout: 20000 }).catch(() => {});
     check("pide confirmación y avisa de que este también se cierra", /también en este/.test(msg));
     check("el móvil (A) acaba en la pantalla de entrar", new URL(pa.url()).pathname.startsWith("/login"), pa.url());
-    await pa.goto(`${BASE}/`, { waitUntil: "networkidle2" });
+    await pa.goto(`${BASE}/sessions`, { waitUntil: "networkidle2" });
     check("el móvil ya no puede volver a entrar sin contraseña", new URL(pa.url()).pathname.startsWith("/login"), pa.url());
-    await pb.goto(`${BASE}/`, { waitUntil: "networkidle2" });
+    await pb.goto(`${BASE}/sessions`, { waitUntil: "networkidle2" });
     check("el PC (B) queda fuera al abrir la app", new URL(pb.url()).pathname.startsWith("/login"), pb.url());
     const r = await sbB.auth.refreshSession({ refresh_token: B.session.refresh_token });
     check("el PC (B) no puede renovar su sesión", !!r.error, r.error?.message);

@@ -8,9 +8,11 @@ export async function GET(request: NextRequest) {
   const { searchParams } = request.nextUrl;
   const tokenHash = searchParams.get("token_hash");
   const type = searchParams.get("type") as EmailOtpType | null;
-  const nextParam = searchParams.get("next") ?? "/";
+  const nextParam = searchParams.get("next") ?? "/sessions";
   // Solo rutas internas: evita redirigir a sitios externos.
-  const next = nextParam.startsWith("/") && !nextParam.startsWith("//") ? nextParam : "/";
+  // «/» es ahora la portada pública: los enlaces antiguos de correo llevan a tus sesiones.
+  const next =
+    nextParam.startsWith("/") && !nextParam.startsWith("//") && nextParam !== "/" ? nextParam : "/sessions";
 
   const code = searchParams.get("code");
   const destination = request.nextUrl.clone();

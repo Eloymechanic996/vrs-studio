@@ -5,7 +5,7 @@
   "description": "Control de competición: karting, monoplazas, rally y más",
   "lang": "es",
   "dir": "ltr",
-  "start_url": "/",
+  "start_url": "/sessions",
   "scope": "/",
   "display": "standalone",
   "background_color": "#0a0a0a",

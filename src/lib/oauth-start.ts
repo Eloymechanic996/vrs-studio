@@ -15,7 +15,7 @@ export async function startOAuth(request: NextRequest, provider: SocialProvider)
   const back = request.nextUrl.clone();
   back.pathname = "/auth/confirm";
   back.search = "";
-  back.searchParams.set("next", "/");
+  back.searchParams.set("next", "/sessions");
   back.searchParams.set("via", provider);
 
   const supabase = await createClient();

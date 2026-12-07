@@ -141,7 +141,7 @@ export async function createSession(raw: SessionFormInput): Promise<ActionResult
 
   await supabase.from("setups").upsert({ session_id: data.id }, { onConflict: "session_id" });
 
-  revalidatePath("/");
+  revalidatePath("/sessions");
   redirect(`/sessions/${data.id}`);
 }
 
@@ -170,7 +170,7 @@ export async function saveConditions(
     .select("id");
   if (error || !data?.length) return fail("No se pudieron guardar las condiciones.");
 
-  revalidatePath("/");
+  revalidatePath("/sessions");
   revalidatePath(`/sessions/${sessionId}`);
   return OK;
 }
@@ -201,7 +201,7 @@ export async function moveSessionToToday(sessionId: string, today: string): Prom
     .select("id");
   if (error || !data?.length) return fail("No se pudo cambiar la fecha.");
 
-  revalidatePath("/");
+  revalidatePath("/sessions");
   revalidatePath(`/sessions/${sessionId}`);
   return OK;
 }
@@ -220,7 +220,7 @@ export async function updateSession(sessionId: string, raw: SessionFormInput): P
     .select("id");
   if (error || !data?.length) return fail("No se pudo guardar la sesión.");
 
-  revalidatePath("/");
+  revalidatePath("/sessions");
   revalidatePath(`/sessions/${sessionId}`);
   redirect(`/sessions/${sessionId}`);
 }
@@ -286,7 +286,7 @@ export async function duplicateSession(sessionId: string): Promise<ActionResult>
     await supabase.from("tyre_sets").insert(sets.map((t) => ({ ...t, session_id: created.id })));
   }
 
-  revalidatePath("/");
+  revalidatePath("/sessions");
   redirect(`/sessions/${created.id}`);
 }
 
@@ -295,8 +295,8 @@ export async function deleteSession(sessionId: string): Promise<ActionResult> {
   const supabase = await createClient();
   const { error } = await supabase.from("sessions").delete().eq("id", sessionId);
   if (error) return fail("No se pudo borrar la sesión.");
-  revalidatePath("/");
-  redirect("/");
+  revalidatePath("/sessions");
+  redirect("/sessions");
 }
 
 const updateLapSchema = z.object({

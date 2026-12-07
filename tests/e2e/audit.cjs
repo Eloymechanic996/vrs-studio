@@ -153,7 +153,7 @@ function measure(touch, realWidth) {
     browser = await puppeteer.launch({ executablePath: (process.env.CHROME_PATH || "C:/Program Files/Google/Chrome/Application/chrome.exe"), headless: true, args: ["--no-first-run"] });
     const host = new URL(BASE).hostname;
     const pages = [
-      { name: "inicio", url: "/" },
+      { name: "inicio", url: "/sessions" },
       { name: "nueva", url: "/sessions/new" },
       { name: "sesion-tiempos", url: `/sessions/${s1.id}`, tab: "Tiempos" },
       { name: "sesion-manual", url: `/sessions/${s1.id}`, tab: "Tiempos", manual: true },

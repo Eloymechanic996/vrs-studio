@@ -21,7 +21,7 @@ export default function Error({ error, retry }: { error: unknown; retry: () => v
         </p>
         <div className="mt-4 flex justify-center gap-2">
           <Button onClick={() => retry()}>Reintentar</Button>
-          <Link href="/">
+          <Link href="/sessions">
             <Button variant="secondary">Ir al inicio</Button>
           </Link>
         </div>

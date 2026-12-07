@@ -57,7 +57,7 @@ export default async function ComparePage({
     <div className="flex flex-col gap-4">
       <div className="flex items-center gap-3">
         <Link
-          href="/"
+          href="/sessions"
           aria-label="Volver"
           className={cn(buttonVariants({ variant: "ghost", size: "icon" }), "shrink-0")}
         >

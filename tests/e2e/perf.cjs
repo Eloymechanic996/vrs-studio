@@ -37,7 +37,7 @@ const LAPS = Number(process.argv[4] || 60);
     const host = new URL(BASE).hostname;
     await browser.setCookie(...ck(data.session, host));
     const results = {};
-    for (const [name, url] of [["inicio", "/"], ["sesion", `/sessions/${s.id}`], ["comparar", `/compare?a=${s.id}&b=${sessions[1].id}`]]) {
+    for (const [name, url] of [["inicio", "/sessions"], ["sesion", `/sessions/${s.id}`], ["comparar", `/compare?a=${s.id}&b=${sessions[1].id}`]]) {
       const page = await browser.newPage();
       await page.evaluateOnNewDocument(() => { try { localStorage.setItem("vrs:install-dismissed-at", String(Date.now())); } catch {} });
       await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 3, isMobile: true, hasTouch: true });

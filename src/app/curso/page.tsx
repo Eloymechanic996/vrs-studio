@@ -4,6 +4,7 @@ import { ArrowLeft, PlayCircle } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { lessonDuration, LESSONS, type Lesson } from "@/lib/course";
 import { OG_DEFAULTS } from "@/lib/site";
+import { isSignedIn } from "@/lib/viewer";
 
 export const metadata: Metadata = {
   title: "Curso básico: cómo cronometrar vueltas con VRS Studio",
@@ -45,7 +46,9 @@ function LessonVideo({ lesson }: { lesson: Lesson }) {
   );
 }
 
-export default function CoursePage() {
+export default async function CoursePage() {
+  // Con la sesión iniciada, los botones de crear cuenta llevan a tus sesiones.
+  const signedIn = await isSignedIn();
   return (
     <main className="mx-auto w-full max-w-3xl flex-1 px-4 pb-16">
       <nav className="flex items-center justify-between py-5">
@@ -53,9 +56,15 @@ export default function CoursePage() {
           <ArrowLeft className="h-4 w-4" />
           VRS Studio
         </Link>
-        <Link href="/login?mode=signup" className={buttonVariants({ size: "sm" })}>
-          Crear cuenta gratis
-        </Link>
+        {signedIn ? (
+          <Link href="/sessions" className={buttonVariants({ size: "sm" })}>
+            Ir a mis sesiones
+          </Link>
+        ) : (
+          <Link href="/login?mode=signup" className={buttonVariants({ size: "sm" })}>
+            Crear cuenta gratis
+          </Link>
+        )}
       </nav>
 
       <header className="py-8">
@@ -103,15 +112,28 @@ export default function CoursePage() {
 
       <section className="mt-16 rounded-2xl border border-border bg-gradient-to-br from-accent/15 to-transparent p-8 text-center">
         <h2 className="text-2xl font-bold tracking-tight">¿Lo probamos?</h2>
-        <p className="mt-2 text-muted">Crea la cuenta gratis y sigue las lecciones con la app abierta.</p>
-        <div className="mt-6 flex flex-wrap justify-center gap-3">
-          <Link href="/login?mode=signup" className={buttonVariants({ size: "lg" })}>
-            Crear cuenta gratis
-          </Link>
-          <Link href="/login" className={buttonVariants({ variant: "secondary", size: "lg" })}>
-            Iniciar sesión
-          </Link>
-        </div>
+        {signedIn ? (
+          <>
+            <p className="mt-2 text-muted">Sigue las lecciones con la app abierta.</p>
+            <div className="mt-6 flex flex-wrap justify-center gap-3">
+              <Link href="/sessions" className={buttonVariants({ size: "lg" })}>
+                Ir a mis sesiones
+              </Link>
+            </div>
+          </>
+        ) : (
+          <>
+            <p className="mt-2 text-muted">Crea la cuenta gratis y sigue las lecciones con la app abierta.</p>
+            <div className="mt-6 flex flex-wrap justify-center gap-3">
+              <Link href="/login?mode=signup" className={buttonVariants({ size: "lg" })}>
+                Crear cuenta gratis
+              </Link>
+              <Link href="/login" className={buttonVariants({ variant: "secondary", size: "lg" })}>
+                Iniciar sesión
+              </Link>
+            </div>
+          </>
+        )}
       </section>
     </main>
   );

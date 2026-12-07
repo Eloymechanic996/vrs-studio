@@ -13,6 +13,7 @@ import {
 import { buttonVariants } from "@/components/ui/button";
 import { lessonDuration, LESSONS } from "@/lib/course";
 import { OG_DEFAULTS, SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site";
+import { isSignedIn } from "@/lib/viewer";
 
 const TITLE = "VRS Studio · Cronómetro de vueltas y control de competición";
 
@@ -98,7 +99,9 @@ const FAQ = [
   },
 ];
 
-export default function LandingPage() {
+export default async function LandingPage() {
+  // Con la sesión iniciada, los botones de entrar o crear cuenta llevan a tus sesiones.
+  const signedIn = await isSignedIn();
   const jsonLd = [
     {
       "@context": "https://schema.org",
@@ -137,9 +140,15 @@ export default function LandingPage() {
           </span>
           VRS <span className="text-accent">Studio</span>
         </Link>
-        <Link href="/login" className={buttonVariants({ variant: "ghost", size: "sm" })}>
-          Iniciar sesión
-        </Link>
+        {signedIn ? (
+          <Link href="/sessions" className={buttonVariants({ variant: "ghost", size: "sm" })}>
+            Mis sesiones
+          </Link>
+        ) : (
+          <Link href="/login" className={buttonVariants({ variant: "ghost", size: "sm" })}>
+            Iniciar sesión
+          </Link>
+        )}
       </nav>
 
       <section className="py-12 text-center sm:py-20">
@@ -155,21 +164,30 @@ export default function LandingPage() {
           no haya cobertura.
         </p>
         <div className="mt-8 flex flex-wrap justify-center gap-3">
-          <Link href="/login?mode=signup" className={buttonVariants({ size: "lg" })}>
-            Crear cuenta gratis
-            <ArrowRight className="h-4 w-4" />
-          </Link>
+          {signedIn ? (
+            <Link href="/sessions" className={buttonVariants({ size: "lg" })}>
+              Ir a mis sesiones
+              <ArrowRight className="h-4 w-4" />
+            </Link>
+          ) : (
+            <Link href="/login?mode=signup" className={buttonVariants({ size: "lg" })}>
+              Crear cuenta gratis
+              <ArrowRight className="h-4 w-4" />
+            </Link>
+          )}
           <Link href="/curso" className={buttonVariants({ variant: "secondary", size: "lg" })}>
             <GraduationCap className="h-4 w-4" />
             Ver el curso básico
           </Link>
         </div>
-        <p className="mt-4 text-sm text-muted">
-          ¿Ya tienes cuenta?{" "}
-          <Link href="/login" className="text-accent hover:underline">
-            Inicia sesión
-          </Link>
-        </p>
+        {signedIn ? null : (
+          <p className="mt-4 text-sm text-muted">
+            ¿Ya tienes cuenta?{" "}
+            <Link href="/login" className="text-accent hover:underline">
+              Inicia sesión
+            </Link>
+          </p>
+        )}
       </section>
 
       <section aria-labelledby="que-hace">
@@ -256,18 +274,32 @@ export default function LandingPage() {
 
       <section className="mt-16 rounded-2xl border border-border bg-gradient-to-br from-accent/15 to-transparent p-8 text-center">
         <h2 className="text-2xl font-bold tracking-tight">¿Listo para tu próxima tanda?</h2>
-        <p className="mt-2 text-muted">Crea la cuenta en un minuto y pruébala en el próximo entreno.</p>
-        <Link href="/login?mode=signup" className={`${buttonVariants({ size: "lg" })} mt-6`}>
-          Crear cuenta gratis
-        </Link>
+        {signedIn ? (
+          <>
+            <p className="mt-2 text-muted">Tus sesiones te esperan.</p>
+            <Link href="/sessions" className={`${buttonVariants({ size: "lg" })} mt-6`}>
+              Ir a mis sesiones
+            </Link>
+          </>
+        ) : (
+          <>
+            <p className="mt-2 text-muted">Crea la cuenta en un minuto y pruébala en el próximo entreno.</p>
+            <Link href="/login?mode=signup" className={`${buttonVariants({ size: "lg" })} mt-6`}>
+              Crear cuenta gratis
+            </Link>
+          </>
+        )}
       </section>
 
       <footer className="mt-12 flex flex-wrap justify-center gap-x-6 gap-y-2 text-sm text-muted">
         <Link href="/curso" className="inline-flex min-h-10 items-center hover:text-foreground">
           Curso
         </Link>
-        <Link href="/login" className="inline-flex min-h-10 items-center hover:text-foreground">
-          Iniciar sesión
+        <Link
+          href={signedIn ? "/sessions" : "/login"}
+          className="inline-flex min-h-10 items-center hover:text-foreground"
+        >
+          {signedIn ? "Mis sesiones" : "Iniciar sesión"}
         </Link>
         <Link href="/privacidad" className="inline-flex min-h-10 items-center hover:text-foreground">
           Privacidad

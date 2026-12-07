@@ -23,6 +23,11 @@ const contentSecurityPolicy = [
 
 const baseConfig: NextConfig = {
   reactStrictMode: true,
+  // La dirección principal siempre abre la portada, con o sin sesión iniciada;
+  // la lista de sesiones vive en /sessions.
+  async redirects() {
+    return [{ source: "/", destination: "/inicio", permanent: false }];
+  },
   // Memoriza los componentes solo: marcar una vuelta ya no repinta toda la página.
   reactCompiler: true,
   turbopack: {

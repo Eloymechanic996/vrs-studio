@@ -13,7 +13,7 @@ const exe = (process.env.CHROME_PATH || "C:/Program Files/Google/Chrome/Applicat
 const email = `vrs-bot-${Date.now().toString(36)}-pw@example.com`;
 let pw = "Bot-" + crypto.randomBytes(9).toString("hex");
 const login = async () => { const c = createClient(U, K, { auth: { persistSession: false } }); const { data, error } = await c.auth.signInWithPassword({ email, password: pw }); if (error) throw error; return data.session; };
-const inside = async (browser) => { const p = await browser.newPage(); await p.goto(`${BASE}/`, { waitUntil: "networkidle2" }); const ok = !new URL(p.url()).pathname.startsWith("/login"); await p.close(); return ok; };
+const inside = async (browser) => { const p = await browser.newPage(); await p.goto(`${BASE}/sessions`, { waitUntil: "networkidle2" }); const ok = !new URL(p.url()).pathname.startsWith("/login"); await p.close(); return ok; };
 async function round(signOutOthers) {
   const host = new URL(BASE).hostname;
   const bA = await puppeteer.launch({ executablePath: exe, headless: true }), bB = await puppeteer.launch({ executablePath: exe, headless: true });

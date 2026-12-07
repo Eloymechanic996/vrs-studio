@@ -56,11 +56,20 @@ const PHONE = { width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, h
     await p.goto(`${BASE}/sessions/00000000-0000-4000-8000-000000000000`, { waitUntil: "networkidle2" });
     check("sin sesión, un enlace interno sigue llevando al login", new URL(p.url()).pathname === "/login", p.url());
 
-    // Con sesión: / sigue siendo el panel.
+    // Con sesión: / también lleva a /inicio, que ofrece «Ir a mis sesiones».
     ({ data } = await sb.auth.signUp({ email: `vrs-bot-${Date.now().toString(36)}-land@example.com`, password: "Bot-" + crypto.randomBytes(9).toString("hex") }));
     await b.setCookie(...ck(data.session, new URL(BASE).hostname));
     await p.goto(`${BASE}/`, { waitUntil: "networkidle2" });
-    check("con sesión / sigue siendo el panel", new URL(p.url()).pathname === "/" && /Nueva sesión/.test(await p.evaluate(() => document.body.innerText)), p.url());
+    check("con sesión / también acaba en /inicio", new URL(p.url()).pathname === "/inicio", p.url());
+    const t1 = await p.evaluate(() => document.body.innerText);
+    const l1 = await p.evaluate(() => [...document.querySelectorAll("a")].map((a) => a.getAttribute("href")));
+    check("con sesión /inicio ofrece «Ir a mis sesiones» y no «Crear cuenta»", /Ir a mis sesiones/.test(t1) && l1.includes("/sessions") && !l1.includes("/login?mode=signup") && !l1.includes("/login"), JSON.stringify(l1));
+    await p.goto(`${BASE}/curso`, { waitUntil: "networkidle2" });
+    const l2 = await p.evaluate(() => [...document.querySelectorAll("a")].map((a) => a.getAttribute("href")));
+    check("con sesión /curso lleva a tus sesiones", l2.includes("/sessions") && !l2.includes("/login?mode=signup"), JSON.stringify(l2));
+    await p.goto(`${BASE}/login`, { waitUntil: "networkidle2" });
+    check("con sesión /login lleva a /sessions", new URL(p.url()).pathname === "/sessions", p.url());
+    check("/sessions es la lista de sesiones", /Nueva sesión/.test(await p.evaluate(() => document.body.innerText)));
     check("sin errores de JavaScript ni de CSP", errors.length === 0, errors.join(" | "));
   } catch (e) {
     console.log("ERROR", e.message);

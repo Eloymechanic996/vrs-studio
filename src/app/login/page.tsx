@@ -28,7 +28,7 @@ export default async function LoginPage({
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (user) redirect("/");
+  if (user) redirect("/sessions");
 
   const social = await getSocialLogins();
   const mode: LoginMode = rawMode === "signup" || rawMode === "forgot" ? rawMode : "signin";
