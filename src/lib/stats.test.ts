@@ -9,7 +9,7 @@ import {
 } from "./stats";
 import type { EventType, Lap, LapEvent, TrackState } from "./supabase/types";
 
-function lap(n: number, ms: number, total: number, state: TrackState = "Green Flag"): Lap {
+function lap(n: number, ms: number, total: number, state: TrackState = "Green Flag", kind = "normal"): Lap {
   return {
     id: `l${n}`,
     session_id: "s",
@@ -19,6 +19,7 @@ function lap(n: number, ms: number, total: number, state: TrackState = "Green Fl
     track_state: state,
     notes: null,
     created_at: "",
+    lap_kind: kind,
   };
 }
 
@@ -134,6 +135,21 @@ describe("paradas con toques de más", () => {
 
   it("un Pit Out sin Pit In se ignora", () => {
     expect(totalPitTimeMs([ev("Pit Out", 1000), ev("Pit In", 5000), ev("Pit Out", 8000)])).toBe(3000);
+  });
+});
+
+describe("vueltas de salida y de entrada", () => {
+  it("no cuentan para la mejor vuelta ni para la media", () => {
+    const laps = [
+      lap(1, 58000, 58000, "Green Flag", "out"),
+      lap(2, 60000, 118000),
+      lap(3, 60200, 178200),
+      lap(4, 59000, 237200, "Green Flag", "in"),
+    ];
+    const s = computeLapStats(laps);
+    expect(s.bestId).toBe("l2");
+    expect(s.averageMs).toBe(60100);
+    expect(cleanLapIds(laps).has("l1")).toBe(false);
   });
 });
 

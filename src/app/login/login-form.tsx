@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/input";
 import { Notice } from "@/components/ui/notice";
 import type { SocialLogins } from "@/lib/auth-providers";
+import { DEFAULT_AFTER_LOGIN, nextQuery } from "@/lib/safe-next";
 import { requestPasswordReset, signInWithPassword, signUpWithPassword } from "./actions";
 
 export type LoginMode = "signin" | "signup" | "forgot";
@@ -35,15 +36,20 @@ export function LoginForm({
   error,
   notice,
   social = { google: false, microsoft: false },
+  next = DEFAULT_AFTER_LOGIN,
 }: {
   mode: LoginMode;
   error?: string;
   notice?: string;
   /** Botones de Google y Microsoft: solo los que están configurados en Supabase. */
   social?: SocialLogins;
+  /** Adónde volver al entrar (ya validado con safeNext). */
+  next?: string;
 }) {
+  const q = nextQuery(next);
   return (
     <form action={ACTION[mode]} className="flex flex-col gap-4">
+      {q ? <input type="hidden" name="next" value={next} /> : null}
       <Field label="Correo">
         <Input name="email" type="email" autoComplete="email" required placeholder="tu@correo.com" />
       </Field>
@@ -71,13 +77,13 @@ export function LoginForm({
           </div>
           {/* Enlaces normales, no botones del formulario: ver src/lib/oauth-start.ts */}
           {social.google ? (
-            <a href="/auth/google" className={SOCIAL_CLASS}>
+            <a href={`/auth/google${q ? `?${q}` : ""}`} className={SOCIAL_CLASS}>
               <GoogleLogo />
               Continuar con Google
             </a>
           ) : null}
           {social.microsoft ? (
-            <a href="/auth/microsoft" className={SOCIAL_CLASS}>
+            <a href={`/auth/microsoft${q ? `?${q}` : ""}`} className={SOCIAL_CLASS}>
               <MicrosoftLogo />
               Continuar con Microsoft
             </a>

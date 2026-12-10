@@ -21,3 +21,4 @@ export type UserSettingsRow = Tables["user_settings"]["Row"];
 export type Profile = Tables["profiles"]["Row"];
 export type PitStop = Tables["pit_stops"]["Row"];
 export type TyreSetRow = Tables["tyre_sets"]["Row"];
+export type CircuitRow = Tables["circuits"]["Row"];

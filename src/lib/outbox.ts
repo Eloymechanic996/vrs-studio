@@ -9,6 +9,7 @@ import type {
   LapSector,
   TrackState,
 } from "@/lib/supabase/types";
+import type { LapKind } from "@/lib/lap-kind";
 import type { PitStopData, PressureUnit, TyreSet } from "@/lib/pit-stops";
 
 /**
@@ -32,6 +33,8 @@ export interface LapOp extends BaseOp {
   trackState: TrackState;
   notes: string | null;
   sectors: number[] | null;
+  /** De salida, de entrada… Las colas de antes no lo traen (= normal). */
+  lapKind?: LapKind;
 }
 
 export interface EventOp extends BaseOp {
@@ -257,6 +260,7 @@ async function sendOp(op: OutboxOp) {
       p_track_state: op.trackState,
       p_notes: op.notes ?? undefined,
       p_sectors: op.sectors ?? undefined,
+      p_lap_kind: op.lapKind ?? "normal",
     });
     return error;
   }
@@ -274,6 +278,7 @@ async function sendOp(op: OutboxOp) {
         tyres_changed: op.tyresChanged,
         // Fichas guardadas antes de existir los juegos no lo llevan.
         tyre_set_id: op.tyresChanged ? (op.tyreSetId ?? null) : null,
+        rejoins: op.rejoins ?? null,
       },
       { onConflict: "event_id" },
     );
@@ -396,6 +401,7 @@ export function mergeLaps(
       track_state: op.trackState,
       notes: op.notes,
       created_at: op.createdAt,
+      lap_kind: op.lapKind ?? "normal",
     });
     (op.sectors ?? []).forEach((time_ms, i) => {
       sectors.push({
@@ -438,7 +444,12 @@ export function mergeEvents(
       created_at: op.createdAt,
     })),
   ];
-  return { events, pendingIds: new Set(pending.map((p) => p.id)) };
+  // Lo ya enviado (aunque la página aún no lo haya recargado) está en el
+  // servidor: no cuenta como pendiente, y borrarlo tiene que borrarlo allí.
+  return {
+    events,
+    pendingIds: new Set(pending.filter((p) => !p.synced).map((p) => p.id)),
+  };
 }
 
 /**
@@ -470,6 +481,7 @@ export function mergePitStops(
       fuelAddedL,
       tyresChanged,
       tyreSetId,
+      rejoins,
     } = op;
     stops.set(eventId, {
       eventId,
@@ -481,6 +493,7 @@ export function mergePitStops(
       fuelAddedL,
       tyresChanged,
       tyreSetId: tyreSetId ?? null,
+      rejoins: rejoins ?? null,
     });
     if (!op.synced) pendingIds.add(eventId);
     if (op.error) failed.set(eventId, { opId: op.id, error: op.error });

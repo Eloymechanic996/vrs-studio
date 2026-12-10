@@ -6,6 +6,7 @@ import { revalidatePath } from "next/cache";
 import { AUTH_MESSAGES as M, MIN_PASSWORD } from "@/lib/auth-messages";
 import { isRecoverySession } from "@/lib/recovery";
 import { createClient } from "@/lib/supabase/server";
+import { nextQuery, safeNext } from "@/lib/safe-next";
 
 async function confirmUrl(next: string) {
   const origin = (await headers()).get("origin") ?? "";
@@ -23,40 +24,45 @@ function errorMessage(message: string): string {
   return M.generic;
 }
 
-const back = (mode: string, param: "error" | "notice", text: string): never =>
-  redirect(`/login?${mode ? `mode=${mode}&` : ""}${param}=${encodeURIComponent(text)}`);
+const back = (mode: string, param: "error" | "notice", text: string, next = ""): never => {
+  const keep = nextQuery(safeNext(next));
+  return redirect(`/login?${mode ? `mode=${mode}&` : ""}${keep ? `${keep}&` : ""}${param}=${encodeURIComponent(text)}`);
+};
 
 export async function signInWithPassword(formData: FormData) {
   const email = String(formData.get("email") ?? "").trim();
   const password = String(formData.get("password") ?? "");
-  if (!email || !password) back("", "error", M.missingCredentials);
+  // Si se vino de un enlace (p. ej. un circuito compartido), se vuelve allí.
+  const next = safeNext(formData.get("next"));
+  if (!email || !password) back("", "error", M.missingCredentials, next);
 
   const supabase = await createClient();
   const { error } = await supabase.auth.signInWithPassword({ email, password });
-  if (error) back("", "error", errorMessage(error.message));
+  if (error) back("", "error", errorMessage(error.message), next);
 
   revalidatePath("/", "layout");
-  redirect("/sessions");
+  redirect(next);
 }
 
 export async function signUpWithPassword(formData: FormData) {
   const email = String(formData.get("email") ?? "").trim();
   const password = String(formData.get("password") ?? "");
+  const next = safeNext(formData.get("next"));
   if (!email || password.length < MIN_PASSWORD) {
-    back("signup", "error", M.signupInvalid);
+    back("signup", "error", M.signupInvalid, next);
   }
 
   const supabase = await createClient();
   const { error, data } = await supabase.auth.signUp({
     email,
     password,
-    options: { emailRedirectTo: await confirmUrl("/sessions") },
+    options: { emailRedirectTo: await confirmUrl(next) },
   });
-  if (error) back("signup", "error", errorMessage(error.message));
+  if (error) back("signup", "error", errorMessage(error.message), next);
 
   if (data.session) {
     revalidatePath("/", "layout");
-    redirect("/sessions");
+    redirect(next);
   }
 
   back("", "notice", M.checkEmail);

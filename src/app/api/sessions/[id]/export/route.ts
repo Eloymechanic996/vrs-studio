@@ -3,6 +3,7 @@ import ExcelJS from "exceljs";
 import { createClient } from "@/lib/supabase/server";
 import { sectorsOfSession } from "@/lib/supabase/sectors";
 import { xlsxTemplateProblem } from "@/lib/xlsx-guard";
+import { LAP_KIND_LABELS, lapKind } from "@/lib/lap-kind";
 import {
   EVENT_TYPE_LABELS,
   SESSION_TYPE_LABELS,
@@ -228,6 +229,7 @@ function buildLapsSheet(
   for (let i = 1; i <= sectorsCount; i++)
     columns.push({ header: `S${i}`, key: `s${i}`, width: 12 });
   columns.push(
+    { header: "Tipo de vuelta", key: "kind", width: 16 },
     { header: "Estado de pista", key: "state", width: 22 },
     { header: "Notas", key: "notes", width: 40 },
   );
@@ -247,6 +249,7 @@ function buildLapsSheet(
       lap: toExcelTime(l.lap_time_ms),
       delta: stats.bestMs !== null ? (l.lap_time_ms - stats.bestMs) / 1000 : "",
       tot: toExcelTime(l.total_time_ms),
+      kind: LAP_KIND_LABELS[lapKind(l.lap_kind)],
       state: TRACK_STATE_LABELS[l.track_state],
       notes: l.notes ?? "",
     };
@@ -380,6 +383,7 @@ function buildPitSheet(
     { header: "Gasolina (L)", key: "f", width: 12 },
     { header: "Cambio de ruedas", key: "t", width: 13 },
     { header: "Juego montado", key: "ts", width: 16 },
+    { header: "Vuelve a salir", key: "rj", width: 13 },
     { header: "Lectura de neumáticos (orientativa)", key: "r", width: 60 },
   );
   sheet.columns = columns;
@@ -396,6 +400,7 @@ function buildPitSheet(
       f: p.fuelAddedL ?? "",
       t: p.tyresChanged ? "Sí" : "No",
       ts: p.tyresChanged && p.tyreSetId ? (setNames.get(p.tyreSetId) ?? "") : "",
+      rj: p.rejoins === true ? "Sí" : p.rejoins === false ? "No" : "",
       r: [
         ...WHEELS.flatMap((w) =>
           wheelReading(p.tyres[w])

@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, Input, Select } from "@/components/ui/input";
 import { Notice } from "@/components/ui/notice";
 import { TRACK_STATE_LABELS, TRACK_STATES } from "@/lib/labels";
+import { LAP_KIND_LABELS, LAP_KINDS, lapKind, type LapKind } from "@/lib/lap-kind";
 import type { Lap, LapSector, TrackState } from "@/lib/supabase/types";
 import { useSettings } from "@/components/settings-provider";
 import { formatLapTime, lapTimeProblem, MAX_LAP_MS, parseLapTime } from "@/lib/utils";
@@ -38,6 +39,7 @@ export function EditLapDialog({
     }),
   );
   const [state, setState] = useState<TrackState>(lap.track_state);
+  const [kind, setKind] = useState<LapKind>(lapKind(lap.lap_kind));
   const [notes, setNotes] = useState(lap.notes ?? "");
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -71,6 +73,7 @@ export function EditLapDialog({
           lap_id: lap.id,
           lap_time_ms: ms,
           track_state: state,
+          lap_kind: kind,
           notes: notes || null,
           sectors: editSectors ? (parsedSectors as number[]) : null,
         });
@@ -137,6 +140,15 @@ export function EditLapDialog({
               {TRACK_STATES.map((s) => (
                 <option key={s} value={s}>
                   {TRACK_STATE_LABELS[s]}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Tipo de vuelta" hint="Las de salida y de entrada no cuentan para la mejor vuelta ni la media.">
+            <Select value={kind} onChange={(e) => setKind(e.target.value as LapKind)} aria-label="Tipo de vuelta">
+              {LAP_KINDS.map((k) => (
+                <option key={k} value={k}>
+                  {LAP_KIND_LABELS[k]}
                 </option>
               ))}
             </Select>

@@ -41,9 +41,11 @@ const check = (n, ok, d = "") => { checks.push(!!ok); console.log(ok ? "ok   " :
           (b) => b.offsetParent !== null && (re.test(b.textContent.trim()) || re.test(b.getAttribute("aria-label") || "")),
         );
         if (!el) return null;
-        el.scrollIntoView({ block: "center" });
+        el.scrollIntoView({ block: "center", behavior: "instant" });
         const r = el.getBoundingClientRect();
-        return { x: r.left + r.width / 2, y: r.top + r.height / 2, disabled: el.disabled };
+        // El dedo toca en la pantalla visible: Chrome puede dejar la vista desplazada tras escribir en la ficha.
+        const vv = window.visualViewport;
+        return { x: r.left + r.width / 2 - (vv?.offsetLeft ?? 0), y: r.top + r.height / 2 - (vv?.offsetTop ?? 0), disabled: el.disabled };
       }, match.source);
       if (!box) throw new Error("No encuentro " + match);
       await sleep(150);

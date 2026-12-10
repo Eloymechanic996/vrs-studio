@@ -41,6 +41,7 @@ import {
 } from "@/lib/stats";
 import {
   applyManualLap,
+  markInLap,
   markLap,
   markSector,
   reset,
@@ -78,6 +79,7 @@ import { StartLights } from "./start-lights";
 import { PitStopDialog } from "./pit-stop-dialog";
 import { HoldToUnlock } from "./hold-to-unlock";
 import { pitTyreContext, previousWithPressures, type PitStopData, type TyreSet } from "@/lib/pit-stops";
+import { LAP_KIND_LABELS, type LapKind } from "@/lib/lap-kind";
 
 const QUICK_EVENTS: {
   type: EventType;
@@ -239,7 +241,12 @@ export function TimingTab({
   const laps = allLaps;
   const lastLap = laps[laps.length - 1];
 
-  function saveLap(lapMs: number, totalMs: number, lapSectors: number[] | null): string {
+  function saveLap(
+    lapMs: number,
+    totalMs: number,
+    lapSectors: number[] | null,
+    lapKind: LapKind = "normal",
+  ): string {
     const id = newId();
     enqueue({
       kind: "lap",
@@ -251,6 +258,7 @@ export function TimingTab({
       trackState,
       notes: note.trim() || null,
       sectors: lapSectors,
+      lapKind,
     });
     setNote("");
     return id;
@@ -315,9 +323,10 @@ export function TimingTab({
     if (result.kind === "lap") {
       const lapNote = note.trim();
       const { lapMs, totalMs } = result.lap;
-      const id = saveLap(lapMs, totalMs, result.lap.sectors);
+      const id = saveLap(lapMs, totalMs, result.lap.sectors, result.lap.kind);
+      const kindNote = result.lap.kind === "normal" ? "" : ` · ${LAP_KIND_LABELS[result.lap.kind].toLowerCase()}`;
       toast({
-        message: `Vuelta ${(lastLap?.lap_number ?? 0) + 1} · ${formatLapTime(lapMs)}`,
+        message: `Vuelta ${(lastLap?.lap_number ?? 0) + 1} · ${formatLapTime(lapMs)}${kindNote}`,
         tone: "success",
         duration: 5000,
         action: { label: "Deshacer", onClick: () => undoLap(id, totalMs, before, lapNote) },
@@ -366,7 +375,7 @@ export function TimingTab({
   }, [active, current]);
 
   function toggleRun() {
-    const now = Date.now();
+    const now = timestamp();
     const s = current();
     if (
       s.runningSince !== null &&
@@ -375,6 +384,17 @@ export function TimingTab({
         "Estás en boxes: si pausas, el tiempo de la parada no se cuenta. Lo normal es dejarlo correr y pulsar Pit Out al salir. ¿Pausar de todos modos?",
       )
     ) {
+      return;
+    }
+    // Parado en boxes (no volvió a salir): arrancar es salir de boxes, con su
+    // Pit Out, y la vuelta que empieza es de salida. Si solo estaba pausado
+    // (con tiempo en la vuelta), Reanudar sigue siendo reanudar.
+    if (
+      s.runningSince === null &&
+      trackState === "Pit Lane" &&
+      lapElapsed(s, now) === 0
+    ) {
+      quickEvent("Pit Out", "Green Flag");
       return;
     }
     // Primer arranque de la sesión con el semáforo activado: primero las luces.
@@ -464,6 +484,18 @@ export function TimingTab({
       s = start(s, now);
       commit(s);
     }
+    // Box: la vuelta en curso se cierra como vuelta de entrada y la siguiente
+    // será de salida. Va antes que el evento, que se queda con su número.
+    if (type === "Pit In") {
+      const box = markInLap(s, now, settings.minLapSeconds * 1000);
+      if (box.lap && box.lap.lapMs <= MAX_LAP_MS) {
+        saveLap(box.lap.lapMs, box.lap.totalMs, null, box.lap.kind);
+        s = box.state;
+      } else {
+        s = { ...s, outLap: true };
+      }
+      commit(s);
+    }
     const eventId = newId();
     const lapNumber = (lastLap?.lap_number ?? 0) + 1;
     const elapsedMs = Math.round(totalElapsed(s, now));
@@ -484,6 +516,16 @@ export function TimingTab({
     if (type === "Pit In") setPitStop({ eventId, lapNumber, atMs: elapsedMs });
     else
       toast({ message: `${type} registrado`, tone: "success", duration: 1800 });
+  }
+
+  /** La ficha dice que no vuelve a salir: el crono se para y la vuelta queda a cero. */
+  function stayInPits() {
+    const s = current();
+    commit(reset(s, lastLap?.total_time_ms ?? 0, timestamp(), MAX_LAP_MS));
+    toast({
+      message: "Se queda en boxes: crono parado. Pulsa Iniciar o Pit Out cuando vuelva a salir.",
+      duration: 4000,
+    });
   }
 
   function onDelete(lap: Lap) {
@@ -614,6 +656,12 @@ export function TimingTab({
                   sessionName={session.name}
                   driver={session.driver}
                 />
+
+                {running && state.outLap ? (
+                  <Badge variant="warning" data-testid="out-lap">
+                    Vuelta de salida · no cuenta para el ritmo
+                  </Badge>
+                ) : null}
 
                 {useSectors && state.pendingSectors.length > 0 ? (
                   <div className="flex flex-wrap justify-center gap-1.5">
@@ -871,6 +919,7 @@ export function TimingTab({
               ? () => quickEvent("Pit Out", "Green Flag")
               : undefined
           }
+          onStay={stayInPits}
           clock={{
             state,
             pitInAtMs: pitStop.atMs,

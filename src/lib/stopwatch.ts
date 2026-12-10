@@ -1,3 +1,5 @@
+import type { LapKind } from "@/lib/lap-kind";
+
 /**
  * Lógica pura del cronómetro. No depende de React ni del navegador para poder
  * guardarse, recuperarse tras recargar y probarse con tests.
@@ -11,6 +13,11 @@ export interface StopwatchState {
   lapMark: number;
   sectorMark: number;
   pendingSectors: number[];
+  /**
+   * La vuelta en curso es de salida: se arrancó desde parado (Iniciar, tras
+   * poner a cero o al salir de boxes) o viene después de una vuelta de entrada.
+   */
+  outLap?: boolean;
 }
 
 export function createStopwatch(baseTotalMs = 0): StopwatchState {
@@ -40,7 +47,10 @@ export function sectorElapsed(s: StopwatchState, now: number): number {
 
 export function start(s: StopwatchState, now: number): StopwatchState {
   if (s.runningSince !== null) return s;
-  return { ...s, runningSince: now };
+  // Arrancar con la vuelta a cero (Iniciar, tras poner a cero o tras quedarse
+  // en boxes) es salir a pista: esa vuelta es de salida. Reanudar a media vuelta, no.
+  const fresh = s.accumulated === s.lapMark && s.pendingSectors.length === 0;
+  return { ...s, runningSince: now, outLap: Boolean(s.outLap) || fresh };
 }
 
 export function pause(s: StopwatchState, now: number): StopwatchState {
@@ -70,6 +80,7 @@ export interface CompletedLap {
   lapMs: number;
   totalMs: number;
   sectors: number[] | null;
+  kind: LapKind;
 }
 
 export type MarkResult =
@@ -87,8 +98,27 @@ export function markLap(
   const total = totalElapsed(s, now);
   return {
     kind: "lap",
-    state: { ...s, lapMark: total, sectorMark: total, pendingSectors: [] },
-    lap: { lapMs, totalMs: Math.round(total), sectors: null },
+    state: { ...s, lapMark: total, sectorMark: total, pendingSectors: [], outLap: false },
+    lap: { lapMs, totalMs: Math.round(total), sectors: null, kind: s.outLap ? "out" : "normal" },
+  };
+}
+
+/**
+ * Box (Pit In): la vuelta en curso se cierra como vuelta de entrada (o de salida
+ * y entrada si no llegó a pasar lanzado) y la siguiente será de salida. Si la
+ * vuelta en curso es demasiado corta para ser una vuelta, no se apunta nada.
+ */
+export function markInLap(
+  s: StopwatchState,
+  now: number,
+  minLapMs: number,
+): { state: StopwatchState; lap: CompletedLap | null } {
+  const lapMs = Math.round(lapElapsed(s, now));
+  if (lapMs <= 0 || lapMs < minLapMs) return { state: { ...s, outLap: true }, lap: null };
+  const total = totalElapsed(s, now);
+  return {
+    state: { ...s, lapMark: total, sectorMark: total, pendingSectors: [], outLap: true },
+    lap: { lapMs, totalMs: Math.round(total), sectors: null, kind: s.outLap ? "inout" : "in" },
   };
 }
 
@@ -113,11 +143,12 @@ export function markSector(
 
   return {
     kind: "lap",
-    state: { ...s, lapMark: total, sectorMark: total, pendingSectors: [] },
+    state: { ...s, lapMark: total, sectorMark: total, pendingSectors: [], outLap: false },
     lap: {
       lapMs: sectors.reduce((a, b) => a + b, 0),
       totalMs: Math.round(total),
       sectors,
+      kind: s.outLap ? "out" : "normal",
     },
   };
 }
@@ -144,6 +175,7 @@ export function undoLapMark(
     lapMark: before.lapMark,
     sectorMark: before.sectorMark,
     pendingSectors: before.pendingSectors,
+    outLap: before.outLap,
   };
 }
 

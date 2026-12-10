@@ -9,6 +9,7 @@ import { AUTH_MESSAGES } from "@/lib/auth-messages";
 import { AVATAR_BUCKET } from "@/lib/profile";
 import { MODALITIES, SESSION_TYPES, TRACK_STATES, WEATHERS } from "@/lib/labels";
 import { APPEARANCES, type AppearanceId, type UserSettings } from "@/lib/settings";
+import { LAP_KINDS } from "@/lib/lap-kind";
 import type { Json } from "@/lib/supabase/types";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
@@ -84,6 +85,8 @@ const sessionSchema = z.object({
   team: optionalText,
   event: optionalText,
   circuit: optionalText,
+  circuit_id: z.union([z.string().uuid(), z.literal("")]).optional(),
+  pit_box: z.string().trim().max(40, "El box admite como máximo 40 caracteres.").optional(),
   driver: optionalText,
   chassis: optionalText,
   engine: optionalText,
@@ -110,6 +113,8 @@ function toSessionRow(input: z.output<typeof sessionSchema>) {
     team: input.team || null,
     event: input.event || null,
     circuit: input.circuit || null,
+    circuit_id: input.circuit_id || null,
+    pit_box: input.pit_box || null,
     driver: input.driver || null,
     chassis: input.chassis || null,
     engine: input.engine || null,
@@ -137,7 +142,7 @@ export async function createSession(raw: SessionFormInput): Promise<ActionResult
     .insert({ ...toSessionRow(parsed.data), user_id: user.id })
     .select("id")
     .single();
-  if (error) return fail("No se pudo crear la sesión.");
+  if (error) return fail(/circuito/i.test(error.message) ? error.message : "No se pudo crear la sesión.");
 
   await supabase.from("setups").upsert({ session_id: data.id }, { onConflict: "session_id" });
 
@@ -218,7 +223,8 @@ export async function updateSession(sessionId: string, raw: SessionFormInput): P
     .update(toSessionRow(parsed.data))
     .eq("id", sessionId)
     .select("id");
-  if (error || !data?.length) return fail("No se pudo guardar la sesión.");
+  if (error || !data?.length)
+    return fail(error && /circuito/i.test(error.message) ? error.message : "No se pudo guardar la sesión.");
 
   revalidatePath("/sessions");
   revalidatePath(`/sessions/${sessionId}`);
@@ -253,6 +259,8 @@ export async function duplicateSession(sessionId: string): Promise<ActionResult>
       team: source.team,
       event: source.event,
       circuit: source.circuit,
+      circuit_id: source.circuit_id,
+      pit_box: source.pit_box,
       driver: source.driver,
       chassis: source.chassis,
       engine: source.engine,
@@ -306,6 +314,7 @@ const updateLapSchema = z.object({
   track_state: z.enum(TRACK_STATES as [string, ...string[]]),
   notes: z.string().trim().max(500).nullable().optional(),
   sectors: z.array(lapMs).max(10).nullable().optional(),
+  lap_kind: z.enum(LAP_KINDS).optional(),
 });
 
 export async function updateLap(raw: z.input<typeof updateLapSchema>): Promise<ActionResult> {
@@ -320,6 +329,7 @@ export async function updateLap(raw: z.input<typeof updateLapSchema>): Promise<A
     p_track_state: input.track_state as (typeof TRACK_STATES)[number],
     p_notes: input.notes ?? undefined,
     p_sectors: input.sectors ?? undefined,
+    p_lap_kind: input.lap_kind,
   });
   if (error) return fail("No se pudo guardar la vuelta.");
   revalidatePath(`/sessions/${input.session_id}`);
@@ -400,9 +410,9 @@ export async function saveSetup(input: {
   const { error } = await supabase.from("setups").upsert(
     {
       session_id: parsed.data.session_id,
-      steering: parsed.data.steering as Json,
-      rear_axle: parsed.data.rear_axle as Json,
-      engine: parsed.data.engine as Json,
+      steering: parsed.data.steering as NonNullable<Json>,
+      rear_axle: parsed.data.rear_axle as NonNullable<Json>,
+      engine: parsed.data.engine as NonNullable<Json>,
     },
     { onConflict: "session_id" },
   );

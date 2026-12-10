@@ -84,7 +84,14 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
             <div className="mt-1 flex flex-wrap gap-1.5">
               <Badge variant="accent">{SESSION_TYPE_LABELS[session.session_type]}</Badge>
               <Badge variant="muted">{session.modality}</Badge>
-              {session.circuit ? <Badge variant="info">{session.circuit}</Badge> : null}
+              {session.circuit_id ? (
+                <Link href={`/circuits/${session.circuit_id}`} className="inline-flex">
+                  <Badge variant="info">{session.circuit ?? "Circuito"}</Badge>
+                </Link>
+              ) : session.circuit ? (
+                <Badge variant="info">{session.circuit}</Badge>
+              ) : null}
+              {session.pit_box ? <Badge variant="muted">Box {session.pit_box}</Badge> : null}
               {session.driver ? <Badge variant="default">{session.driver}</Badge> : null}
               {upcoming ? <Badge variant="info">Preparada · {upcoming}</Badge> : null}
               {session.weather ? (

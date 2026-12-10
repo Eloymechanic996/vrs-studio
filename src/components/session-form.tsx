@@ -19,8 +19,19 @@ import {
   WEATHERS,
 } from "@/lib/labels";
 import type { Session } from "@/lib/supabase/types";
+import type { CircuitOption } from "@/lib/circuit-options";
 
-export function SessionForm({ session }: { session?: Session }) {
+export function SessionForm({
+  session,
+  circuits = [],
+  presetCircuitId,
+}: {
+  session?: Session;
+  /** Biblioteca de circuitos (propios y generales). */
+  circuits?: CircuitOption[];
+  /** Circuito ya elegido (al crear la sesión desde la ficha del circuito). */
+  presetCircuitId?: string;
+}) {
   const router = useRouter();
   const { settings } = useSettings();
   const [pending, startTransition] = useTransition();
@@ -46,6 +57,22 @@ export function SessionForm({ session }: { session?: Session }) {
     notes: session?.notes ?? "",
   };
 
+  // Circuito de la biblioteca: propone el box habitual y los sectores.
+  const preset = circuits.find((c) => c.id === (session?.circuit_id ?? presetCircuitId));
+  const [circuitId, setCircuitId] = useState(preset?.id ?? "");
+  const [pitBox, setPitBox] = useState(session?.pit_box ?? (session ? "" : (preset?.usualPitBox ?? "")));
+  const [sectors, setSectors] = useState(
+    String(session ? initial.sectors_count : (preset?.sectorsCount ?? initial.sectors_count)),
+  );
+  const chosen = circuits.find((c) => c.id === circuitId) ?? null;
+  function chooseCircuit(id: string) {
+    setCircuitId(id);
+    const c = circuits.find((x) => x.id === id);
+    if (!c) return;
+    if (c.usualPitBox && !pitBox) setPitBox(c.usualPitBox);
+    if (c.sectorsCount !== null && !session) setSectors(String(c.sectorsCount));
+  }
+
   // Sesión de hoy o preparada para otro día: lo decide la fecha.
   const today = todayISO();
   const [date, setDate] = useState(initial.date);
@@ -65,7 +92,9 @@ export function SessionForm({ session }: { session?: Session }) {
       championship: text("championship"),
       team: text("team"),
       event: text("event"),
-      circuit: text("circuit"),
+      circuit: chosen ? chosen.title : text("circuit"),
+      circuit_id: chosen?.id ?? "",
+      pit_box: text("pit_box"),
       driver: text("driver"),
       chassis: text("chassis"),
       engine: text("engine"),
@@ -157,8 +186,46 @@ export function SessionForm({ session }: { session?: Session }) {
           <Field label="Evento">
             <Input name="event" maxLength={300} defaultValue={initial.event} />
           </Field>
-          <Field label="Circuito">
-            <Input name="circuit" maxLength={300} defaultValue={initial.circuit} />
+          {circuits.length > 0 ? (
+            <Field label="Circuito" hint={chosen ? undefined : "Elige uno de tu biblioteca o escríbelo abajo."}>
+              <Select
+                aria-label="Circuito de la biblioteca"
+                value={circuitId}
+                onChange={(e) => chooseCircuit(e.target.value)}
+              >
+                <option value="">— Escribirlo a mano —</option>
+                {circuits.some((c) => !c.general) ? (
+                  <optgroup label="Mis circuitos">
+                    {circuits.filter((c) => !c.general).map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.title}
+                      </option>
+                    ))}
+                  </optgroup>
+                ) : null}
+                <optgroup label="Generales">
+                  {circuits.filter((c) => c.general).map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.title}
+                    </option>
+                  ))}
+                </optgroup>
+              </Select>
+            </Field>
+          ) : null}
+          {chosen ? null : (
+            <Field label={circuits.length > 0 ? "Circuito (a mano)" : "Circuito"}>
+              <Input name="circuit" maxLength={300} defaultValue={initial.circuit} />
+            </Field>
+          )}
+          <Field label="Box" hint="En qué box estás ese día.">
+            <Input
+              name="pit_box"
+              maxLength={40}
+              value={pitBox}
+              onChange={(e) => setPitBox(e.target.value)}
+              placeholder="Ej. 12"
+            />
           </Field>
           <Field label="Fecha">
             <Input
@@ -234,7 +301,8 @@ export function SessionForm({ session }: { session?: Session }) {
               type="number"
               min="0"
               max="10"
-              defaultValue={initial.sectors_count}
+              value={sectors}
+              onChange={(e) => setSectors(e.target.value)}
             />
           </Field>
           <Field label="Notas" className="md:col-span-2">

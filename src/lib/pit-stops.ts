@@ -61,6 +61,8 @@ export interface PitStopData {
   tyresChanged: boolean;
   /** Juego de ruedas que se monta en esta parada (solo con cambio de ruedas). */
   tyreSetId: string | null;
+  /** ¿Vuelve a salir tras la parada? null = no se dijo (antes de existir). */
+  rejoins?: boolean | null;
 }
 
 /** Número escrito en el móvil: admite coma decimal ("1,25") y espacios. Vacío → null. */
@@ -100,6 +102,7 @@ export function fromRow(row: PitStop): PitStopData {
     fuelAddedL: row.fuel_added_l === null ? null : Number(row.fuel_added_l),
     tyresChanged: row.tyres_changed,
     tyreSetId: row.tyre_set_id ?? null,
+    rejoins: row.rejoins ?? null,
   };
 }
 
@@ -110,7 +113,8 @@ export function hasContent(p: PitStopData): boolean {
     Object.keys(p.tyres).length > 0 ||
     p.damage ||
     p.fuelAddedL !== null ||
-    p.tyresChanged,
+    p.tyresChanged ||
+    p.rejoins === false,
   );
 }
 
@@ -122,6 +126,7 @@ export function pitSummary(p: PitStopData, setName?: string | null): string {
   if (p.fuelAddedL !== null && p.fuelAddedL > 0) parts.push(`+${fmt(p.fuelAddedL)} L`);
   if (p.tyresChanged) parts.push(setName ? `Monta ${setName}` : "Cambio de ruedas");
   if (p.damage) parts.push(p.damageNotes ? `Daños: ${p.damageNotes}` : "Daños");
+  if (p.rejoins === false) parts.push("Se queda en boxes");
   const pressures = WHEELS.map((w) => p.tyres[w]?.p).filter((v): v is number => v !== undefined);
   if (pressures.length > 0)
     parts.push(`Presiones ${pressures.map(fmt).join("/")} ${p.pressureUnit}`);

@@ -12,7 +12,7 @@ export default function PrivacyPage() {
       <p className="mt-1 text-muted">
         Tu correo y una contraseña cifrada para iniciar sesión, los datos de perfil que quieras
         añadir (nombre, equipo, dorsal, foto…) y lo que registres: sesiones, vueltas, eventos, fichas
-        de parada en boxes,
+        de parada en boxes, juegos de ruedas, tu biblioteca de circuitos,
         setup y preferencias. No se usan cookies publicitarias; solo las
         necesarias para mantener tu sesión iniciada.
       </p>
@@ -28,6 +28,8 @@ export default function PrivacyPage() {
         Tus datos son privados y solo accesibles desde tu cuenta. Si activas el enlace público de
         una sesión, quien tenga el enlace verá su nombre, modalidad, circuito, piloto, fecha y
         tiempos. El setup, las fichas de boxes y las notas de la sesión no se comparten.
+        Si compartes un circuito, quien tenga el enlace verá sus datos (no tus sesiones ni tu box
+        habitual) y podrá guardar una copia; al dejar de compartirlo el enlace deja de funcionar.
       </p>
 
       <h2 className="mt-6 font-semibold">Tus derechos</h2>

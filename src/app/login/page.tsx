@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { AUTH_MESSAGES, knownMessage } from "@/lib/auth-messages";
 import { getSocialLogins } from "@/lib/auth-providers";
+import { nextQuery, safeNext } from "@/lib/safe-next";
 import { ForgetDevice } from "./forget-device";
 import { LoginForm, type LoginMode } from "./login-form";
 
@@ -17,7 +18,7 @@ const TITLES: Record<LoginMode, string> = {
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ mode?: string; error?: string | string[]; notice?: string | string[] }>;
+  searchParams: Promise<{ mode?: string; error?: string | string[]; notice?: string | string[]; next?: string | string[] }>;
 }) {
   const params = await searchParams;
   const rawMode = Array.isArray(params.mode) ? params.mode[0] : params.mode;
@@ -28,7 +29,9 @@ export default async function LoginPage({
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (user) redirect("/sessions");
+  const next = safeNext(params.next);
+  if (user) redirect(next);
+  const q = nextQuery(next);
 
   const social = await getSocialLogins();
   const mode: LoginMode = rawMode === "signup" || rawMode === "forgot" ? rawMode : "signin";
@@ -53,7 +56,7 @@ export default async function LoginPage({
           </CardHeader>
           <CardContent>
             <ForgetDevice accountDeleted={notice === AUTH_MESSAGES.accountDeleted} />
-            <LoginForm mode={mode} error={error} notice={notice} social={social} />
+            <LoginForm mode={mode} error={error} notice={notice} social={social} next={next} />
             <div className="mt-4 space-y-1 text-center text-xs text-muted">
               {mode === "signin" ? (
                 <>
@@ -64,14 +67,14 @@ export default async function LoginPage({
                   </p>
                   <p>
                     ¿Aún no tienes cuenta?{" "}
-                    <Link href="/login?mode=signup" className={link}>
+                    <Link href={`/login?mode=signup${q ? `&${q}` : ""}`} className={link}>
                       Crear una
                     </Link>
                   </p>
                 </>
               ) : (
                 <p>
-                  <Link href="/login" className={link}>
+                  <Link href={`/login${q ? `?${q}` : ""}`} className={link}>
                     Volver a iniciar sesión
                   </Link>
                 </p>

@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { AUTH_MESSAGES as M } from "@/lib/auth-messages";
 import { createClient } from "@/lib/supabase/server";
+import { safeNext } from "@/lib/safe-next";
 
 export type SocialProvider = "google" | "microsoft";
 
@@ -15,7 +16,8 @@ export async function startOAuth(request: NextRequest, provider: SocialProvider)
   const back = request.nextUrl.clone();
   back.pathname = "/auth/confirm";
   back.search = "";
-  back.searchParams.set("next", "/sessions");
+  // Si se vino de un enlace (p. ej. un circuito compartido), se vuelve allí.
+  back.searchParams.set("next", safeNext(request.nextUrl.searchParams.get("next")));
   back.searchParams.set("via", provider);
 
   const supabase = await createClient();

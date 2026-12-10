@@ -93,7 +93,7 @@ const waitFor = async (fn, ms = 20000) => { const t0 = Date.now(); while (Date.n
     await p.type("#pit-fuel", "6");
     await click("Guardar y Pit Out"); await sleep(800);
     const q1 = await queue();
-    check("B1 sin red: Pit In, ficha y Pit Out quedan en el móvil", ["event", "pit", "event"].every((k, i) => q1.filter((o) => !o.synced).map((o) => o.kind)[i] === k), q1.filter((o) => !o.synced).map((o) => o.kind).join(","));
+    check("B1 sin red: Pit In, ficha y Pit Out quedan en el móvil", q1.filter((o) => !o.synced && o.kind !== "lap").map((o) => o.kind).slice(-3).join() === "event,pit,event", q1.filter((o) => !o.synced).map((o) => o.kind).join(","));
     await offline(false); await p.evaluate(() => window.dispatchEvent(new Event("online")));
     check("B2 al volver la red se sube todo, en orden", await waitFor(async () => (await pits()).some((x) => Number(x.fuel_added_l) === 6)));
     // El Pit Out va detrás de la ficha en la cola: se espera a que llegue también.
@@ -104,7 +104,9 @@ const waitFor = async (fn, ms = 20000) => { const t0 = Date.now(); while (Date.n
     await click("Eventos"); await sleep(600);
     const delBtns = await p.evaluate(() => document.querySelectorAll('button[aria-label="Borrar evento"]').length);
     await p.evaluate(() => [...document.querySelectorAll("tr")].find((tr) => /Pit In/.test(tr.innerText) && /6 L/.test(tr.innerText)).querySelector('button[aria-label="Borrar evento"]').click());
-    check("C1 borrar el Pit In con ficha", await waitFor(async () => (await pits()).length === 1, 15000), `${delBtns} botones`);
+    const c1 = await waitFor(async () => (await pits()).length === 1, 15000);
+    if (!c1) console.log("     detalle:", JSON.stringify((await events()).map((e) => [e.event_type, e.lap_number])), JSON.stringify((await pits()).map((x) => [x.event_id, x.fuel_added_l])), await p.evaluate(() => [...document.querySelectorAll("tr")].map((tr) => tr.innerText.replace(/\s+/g, " ").slice(0, 120)).join(" || ")), await p.evaluate(() => JSON.stringify(JSON.parse(localStorage.getItem("vrs:outbox:v1") || "[]").filter((o) => !o.synced).map((o) => [o.kind, o.error]))));
+    check("C1 borrar el Pit In con ficha", c1, `${delBtns} botones`);
     const badge = await p.evaluate(() => /Enviando|Sin conexión/.test(document.querySelector("header").innerText));
     check("C2 no se queda nada 'Enviando'", !badge);
 

@@ -3,6 +3,7 @@ import {
   applyManualLap,
   createStopwatch,
   lapElapsed,
+  markInLap,
   markLap,
   markSector,
   pause,
@@ -27,7 +28,8 @@ describe("cronómetro", () => {
     const r = markLap(s, 50000, 5000);
     expect(r.kind).toBe("lap");
     if (r.kind !== "lap") return;
-    expect(r.lap).toEqual({ lapMs: 50000, totalMs: 50000, sectors: null });
+    // La primera vuelta tras Iniciar es la de salida.
+    expect(r.lap).toEqual({ lapMs: 50000, totalMs: 50000, sectors: null, kind: "out" });
     expect(lapElapsed(r.state, 51000)).toBe(1000);
     expect(totalElapsed(r.state, 51000)).toBe(51000);
   });
@@ -136,5 +138,60 @@ describe("deshacer la última vuelta", () => {
     if (r.kind !== "lap") throw new Error("debía ser vuelta");
     const next = markLap(r.state, 120000, 5000);
     expect(undoLapMark(next.state, before, r.lap.totalMs)).toBeNull();
+  });
+});
+
+describe("vueltas de salida y de entrada", () => {
+  it("Iniciar marca la de salida; la siguiente es lanzada", () => {
+    const a = markLap(start(createStopwatch(), 0), 70000, 5000);
+    if (a.kind !== "lap") throw new Error();
+    expect(a.lap.kind).toBe("out");
+    const b = markLap(a.state, 130000, 5000);
+    if (b.kind !== "lap") throw new Error();
+    expect(b.lap.kind).toBe("normal");
+  });
+
+  it("Box cierra la vuelta de entrada y la siguiente (del tirón) es de salida", () => {
+    const a = markLap(start(createStopwatch(), 0), 70000, 5000);
+    if (a.kind !== "lap") throw new Error();
+    const b = markLap(a.state, 130000, 5000);
+    if (b.kind !== "lap") throw new Error();
+    const box = markInLap(b.state, 195000, 5000);
+    expect(box.lap).toEqual({ lapMs: 65000, totalMs: 195000, sectors: null, kind: "in" });
+    const out = markLap(box.state, 290000, 5000);
+    if (out.kind !== "lap") throw new Error();
+    expect(out.lap.kind).toBe("out");
+    expect(out.lap.lapMs).toBe(95000);
+  });
+
+  it("si sale y entra sin pasar lanzado, es de salida y entrada", () => {
+    const box = markInLap(start(createStopwatch(), 0), 80000, 5000);
+    expect(box.lap?.kind).toBe("inout");
+  });
+
+  it("un Box nada más arrancar no apunta vuelta, pero la siguiente sigue siendo de salida", () => {
+    const box = markInLap(start(createStopwatch(), 0), 2000, 5000);
+    expect(box.lap).toBeNull();
+    expect(box.state.outLap).toBe(true);
+  });
+
+  it("se queda en boxes (poner a cero) y al volver a Iniciar es de salida", () => {
+    const a = markLap(start(createStopwatch(), 0), 70000, 5000);
+    if (a.kind !== "lap") throw new Error();
+    const box = markInLap(a.state, 140000, 5000);
+    const stopped = reset(box.state, 140000, 200000);
+    const again = markLap(start(stopped, 900000), 975000, 5000);
+    if (again.kind !== "lap") throw new Error();
+    expect(again.lap.kind).toBe("out");
+    expect(again.lap.lapMs).toBe(75000);
+  });
+
+  it("reanudar a media vuelta no la convierte en vuelta de salida", () => {
+    const a = markLap(start(createStopwatch(), 0), 70000, 5000);
+    if (a.kind !== "lap") throw new Error();
+    const paused = pause(a.state, 100000);
+    const b = markLap(start(paused, 500000), 530000, 5000);
+    if (b.kind !== "lap") throw new Error();
+    expect(b.lap.kind).toBe("normal");
   });
 });

@@ -1,6 +1,16 @@
 import { SessionForm } from "@/components/session-form";
+import { loadCircuitOptions } from "@/lib/circuit-options";
+import { createClient } from "@/lib/supabase/server";
 
-export default function NewSessionPage() {
+export default async function NewSessionPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ circuit?: string | string[] }>;
+}) {
+  const { circuit } = await searchParams;
+  const circuits = await loadCircuitOptions(await createClient());
+  // «Nueva sesión en este circuito» desde la ficha del circuito.
+  const preset = typeof circuit === "string" && circuits.some((c) => c.id === circuit) ? circuit : undefined;
   return (
     <div className="mx-auto max-w-3xl">
       <div className="mb-6">
@@ -9,7 +19,7 @@ export default function NewSessionPage() {
           Rellena los datos generales. Luego podrás añadir tiempos, eventos y setup.
         </p>
       </div>
-      <SessionForm />
+      <SessionForm circuits={circuits} presetCircuitId={preset} />
     </div>
   );
 }

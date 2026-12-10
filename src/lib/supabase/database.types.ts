@@ -14,6 +14,103 @@ export type Database = {
   }
   public: {
     Tables: {
+      circuits: {
+        Row: {
+          corners_left: number | null
+          corners_right: number | null
+          country: string | null
+          created_at: string
+          direction: string | null
+          elevation_m: number | null
+          id: string
+          is_variant: boolean
+          lap_record_holder: string | null
+          lap_record_ms: number | null
+          layout_name: string | null
+          length_m: number | null
+          location: string | null
+          longest_straight_m: number | null
+          name: string
+          noise_limit_db: number | null
+          notes: string | null
+          pit_entry: string | null
+          pit_speed_kmh: number | null
+          region: string | null
+          sectors_count: number | null
+          share_token: string | null
+          surface: string | null
+          track_kind: string | null
+          updated_at: string
+          user_id: string | null
+          usual_pit_box: string | null
+          website: string | null
+          width_m: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          corners_left?: number | null
+          corners_right?: number | null
+          country?: string | null
+          created_at?: string
+          direction?: string | null
+          elevation_m?: number | null
+          id?: string
+          is_variant?: boolean
+          lap_record_holder?: string | null
+          lap_record_ms?: number | null
+          layout_name?: string | null
+          length_m?: number | null
+          location?: string | null
+          longest_straight_m?: number | null
+          name: string
+          noise_limit_db?: number | null
+          notes?: string | null
+          pit_entry?: string | null
+          pit_speed_kmh?: number | null
+          region?: string | null
+          sectors_count?: number | null
+          share_token?: string | null
+          surface?: string | null
+          track_kind?: string | null
+          updated_at?: string
+          user_id?: string | null
+          usual_pit_box?: string | null
+          website?: string | null
+          width_m?: number | null
+        }
+        Update: {
+          corners_left?: number | null
+          corners_right?: number | null
+          country?: string | null
+          created_at?: string
+          direction?: string | null
+          elevation_m?: number | null
+          id?: string
+          is_variant?: boolean
+          lap_record_holder?: string | null
+          lap_record_ms?: number | null
+          layout_name?: string | null
+          length_m?: number | null
+          location?: string | null
+          longest_straight_m?: number | null
+          name?: string
+          noise_limit_db?: number | null
+          notes?: string | null
+          pit_entry?: string | null
+          pit_speed_kmh?: number | null
+          region?: string | null
+          sectors_count?: number | null
+          share_token?: string | null
+          surface?: string | null
+          track_kind?: string | null
+          updated_at?: string
+          user_id?: string | null
+          usual_pit_box?: string | null
+          website?: string | null
+          width_m?: number | null
+        }
+        Relationships: []
+      }
       events: {
         Row: {
           created_at: string
@@ -24,6 +121,7 @@ export type Database = {
           notes: string | null
           session_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           elapsed_ms: number
@@ -60,6 +158,7 @@ export type Database = {
           sector_number: number
           time_ms: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -88,6 +187,7 @@ export type Database = {
         Row: {
           created_at: string
           id: string
+          lap_kind: string
           lap_number: number
           lap_time_ms: number
           notes: string | null
@@ -95,9 +195,11 @@ export type Database = {
           total_time_ms: number
           track_state: Database["public"]["Enums"]["track_state"]
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
+          lap_kind?: string
           lap_number: number
           lap_time_ms: number
           notes?: string | null
@@ -108,6 +210,7 @@ export type Database = {
         Update: {
           created_at?: string
           id?: string
+          lap_kind?: string
           lap_number?: number
           lap_time_ms?: number
           notes?: string | null
@@ -134,12 +237,14 @@ export type Database = {
           event_id: string
           fuel_added_l: number | null
           pressure_unit: string
+          rejoins: boolean | null
           session_id: string
           tyre_set_id: string | null
-          tyres: Json
+          tyres: NonNullable<Json>
           tyres_changed: boolean
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           damage?: boolean
@@ -148,9 +253,10 @@ export type Database = {
           event_id: string
           fuel_added_l?: number | null
           pressure_unit?: string
+          rejoins?: boolean | null
           session_id: string
           tyre_set_id?: string | null
-          tyres?: Json
+          tyres?: NonNullable<Json>
           tyres_changed?: boolean
           updated_at?: string
         }
@@ -162,9 +268,10 @@ export type Database = {
           event_id?: string
           fuel_added_l?: number | null
           pressure_unit?: string
+          rejoins?: boolean | null
           session_id?: string
           tyre_set_id?: string | null
-          tyres?: Json
+          tyres?: NonNullable<Json>
           tyres_changed?: boolean
           updated_at?: string
         }
@@ -204,6 +311,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           avatar_path?: string | null
           bio?: string | null
@@ -235,6 +343,7 @@ export type Database = {
           championship: string | null
           chassis: string | null
           circuit: string | null
+          circuit_id: string | null
           created_at: string
           date: string
           driver: string | null
@@ -245,6 +354,7 @@ export type Database = {
           modality: Database["public"]["Enums"]["modality"]
           name: string
           notes: string | null
+          pit_box: string | null
           public_slug: string | null
           sectors_count: number
           session_type: Database["public"]["Enums"]["session_type"]
@@ -254,12 +364,14 @@ export type Database = {
           user_id: string
           weather: Database["public"]["Enums"]["weather"] | null
         }
+        ComputedFields: never
         Insert: {
           air_temp?: number | null
           category?: string | null
           championship?: string | null
           chassis?: string | null
           circuit?: string | null
+          circuit_id?: string | null
           created_at?: string
           date?: string
           driver?: string | null
@@ -270,6 +382,7 @@ export type Database = {
           modality?: Database["public"]["Enums"]["modality"]
           name: string
           notes?: string | null
+          pit_box?: string | null
           public_slug?: string | null
           sectors_count?: number
           session_type?: Database["public"]["Enums"]["session_type"]
@@ -285,6 +398,7 @@ export type Database = {
           championship?: string | null
           chassis?: string | null
           circuit?: string | null
+          circuit_id?: string | null
           created_at?: string
           date?: string
           driver?: string | null
@@ -295,6 +409,7 @@ export type Database = {
           modality?: Database["public"]["Enums"]["modality"]
           name?: string
           notes?: string | null
+          pit_box?: string | null
           public_slug?: string | null
           sectors_count?: number
           session_type?: Database["public"]["Enums"]["session_type"]
@@ -304,31 +419,40 @@ export type Database = {
           user_id?: string
           weather?: Database["public"]["Enums"]["weather"] | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "sessions_circuit_id_fkey"
+            columns: ["circuit_id"]
+            isOneToOne: false
+            referencedRelation: "circuits"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       setups: {
         Row: {
-          engine: Json
+          engine: NonNullable<Json>
           id: string
-          rear_axle: Json
+          rear_axle: NonNullable<Json>
           session_id: string
-          steering: Json
+          steering: NonNullable<Json>
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
-          engine?: Json
+          engine?: NonNullable<Json>
           id?: string
-          rear_axle?: Json
+          rear_axle?: NonNullable<Json>
           session_id: string
-          steering?: Json
+          steering?: NonNullable<Json>
           updated_at?: string
         }
         Update: {
-          engine?: Json
+          engine?: NonNullable<Json>
           id?: string
-          rear_axle?: Json
+          rear_axle?: NonNullable<Json>
           session_id?: string
-          steering?: Json
+          steering?: NonNullable<Json>
           updated_at?: string
         }
         Relationships: [
@@ -352,6 +476,7 @@ export type Database = {
           target_pressure_unit: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -400,6 +525,7 @@ export type Database = {
           user_id: string
           vibrate: boolean
         }
+        ComputedFields: never
         Insert: {
           appearance?: string
           default_chassis?: string | null
@@ -441,13 +567,21 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      delete_own_account: { Args: never; Returns: undefined }
-      generate_session_slug: { Args: never; Returns: string }
+      delete_own_account: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      generate_session_slug: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
       get_public_session: { Args: { p_slug: string }; Returns: Json }
-      ping: { Args: never; Returns: boolean }
+      get_shared_circuit: { Args: { p_token: string }; Returns: Json }
+      ping: { Args: Record<PropertyKey, never>; Returns: boolean }
       record_lap: {
         Args: {
           p_id: string
+          p_lap_kind?: string
           p_lap_time_ms: number
           p_notes?: string
           p_sectors?: number[]
@@ -458,6 +592,7 @@ export type Database = {
         Returns: {
           created_at: string
           id: string
+          lap_kind: string
           lap_number: number
           lap_time_ms: number
           notes: string | null
@@ -475,6 +610,7 @@ export type Database = {
       update_lap: {
         Args: {
           p_lap_id: string
+          p_lap_kind?: string
           p_lap_time_ms: number
           p_notes?: string
           p_sectors?: number[]
@@ -483,6 +619,7 @@ export type Database = {
         Returns: {
           created_at: string
           id: string
+          lap_kind: string
           lap_number: number
           lap_time_ms: number
           notes: string | null
@@ -497,6 +634,7 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      valid_pit_tyres: { Args: { t: Json }; Returns: boolean }
     }
     Enums: {
       event_type:

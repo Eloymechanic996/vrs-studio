@@ -129,6 +129,9 @@ function StopView({
         {data.tyresChanged ? (
           <Badge variant="success">{setName ? `Monta ${setName}` : "Cambio de ruedas"}</Badge>
         ) : null}
+        {data.rejoins === false ? (
+          <Badge variant="muted">Se queda en boxes</Badge>
+        ) : null}
         {data.damage ? (
           <Badge variant="danger">
             {data.damageNotes ? `Daños: ${data.damageNotes}` : "Daños"}

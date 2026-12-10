@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { SessionForm } from "@/components/session-form";
 import { createClient } from "@/lib/supabase/server";
+import { loadCircuitOptions } from "@/lib/circuit-options";
 
 export default async function EditSessionPage({
   params,
@@ -11,6 +12,7 @@ export default async function EditSessionPage({
   const supabase = await createClient();
   const { data: session } = await supabase.from("sessions").select("*").eq("id", id).maybeSingle();
   if (!session) notFound();
+  const circuits = await loadCircuitOptions(supabase);
 
   return (
     <div className="mx-auto max-w-3xl">
@@ -18,7 +20,7 @@ export default async function EditSessionPage({
         <h1 className="text-2xl font-bold tracking-tight">Editar sesión</h1>
         <p className="text-sm text-muted">{session.name}</p>
       </div>
-      <SessionForm session={session} />
+      <SessionForm session={session} circuits={circuits} />
     </div>
   );
 }

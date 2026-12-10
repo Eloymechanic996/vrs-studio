@@ -4,6 +4,7 @@ import { Fragment, useState } from "react";
 import { ChevronDown, ChevronRight, Clock, Pencil, RefreshCw, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { TRACK_STATE_LABELS } from "@/lib/labels";
+import { isFlyingLap, LAP_KIND_LABELS, LAP_KIND_SHORT, lapKind } from "@/lib/lap-kind";
 import { retryOp } from "@/lib/outbox";
 import { formatDelta, lapDelta } from "@/lib/stats";
 import type { Lap, LapSector, TrackState } from "@/lib/supabase/types";
@@ -123,9 +124,17 @@ export function LapTable({
                     </button>
                   </td>
                   <td
-                    className={cn("px-2 py-2 tabular font-medium sm:px-3", isBest && "text-accent")}
+                    className={cn("px-2 py-2 tabular font-medium sm:px-3", isBest && "text-accent", !isFlyingLap(lap) && "text-muted")}
                   >
                     {formatLapTime(lap.lap_time_ms)}
+                    {isFlyingLap(lap) ? null : (
+                      <span
+                        className="ml-1.5 rounded border border-border px-1 py-px align-middle text-[10px] font-semibold uppercase tracking-wide text-muted"
+                        title={`Vuelta ${LAP_KIND_LABELS[lapKind(lap.lap_kind)].toLowerCase()}: no cuenta para la mejor vuelta ni la media`}
+                      >
+                        {LAP_KIND_SHORT[lapKind(lap.lap_kind)]}
+                      </span>
+                    )}
                   </td>
                   <td
                     className={cn(

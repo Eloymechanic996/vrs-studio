@@ -47,11 +47,12 @@ const LAND = { width: 844, height: 390, deviceScaleFactor: 2, isMobile: true, ha
     await p.goto(`${BASE}/sessions/${s.id}`, { waitUntil: "networkidle2" }); await sleep(500);
 
     const btn = async (re) => { for (const h of await p.$$("button")) { const t = await h.evaluate((x) => (x.offsetParent ? (x.getAttribute("aria-label") || x.textContent).trim() : "")); if (re.test(t)) return h; } return null; };
-    const tap = async (re) => { const h = await btn(re); if (!h) throw new Error("no encuentro " + re); await h.tap(); await sleep(350); };
+    // Se toca en la pantalla visible: Chrome puede dejar la vista desplazada tras escribir en la ficha.
+    const tap = async (re) => { const h = await btn(re); if (!h) throw new Error("no encuentro " + re); const pt = await h.evaluate((x) => { x.scrollIntoView({ block: "center", behavior: "instant" }); const r = x.getBoundingClientRect(); const vv = window.visualViewport; return { x: r.left + r.width / 2 - (vv?.offsetLeft ?? 0), y: r.top + r.height / 2 - (vv?.offsetTop ?? 0) }; }); await p.touchscreen.tap(pt.x, pt.y); await sleep(350); };
     const body = () => p.evaluate(() => document.body.innerText);
     const sets = async () => (await sb.from("tyre_sets").select("*").eq("session_id", s.id).order("created_at")).data ?? [];
     const waitSets = async (ok) => { let v = []; for (let i = 0; i < 20; i++) { v = await sets(); if (ok(v)) break; await sleep(400); } return v; };
-    const typeIn = async (sel, text) => { const h = await p.$(sel); await h.click({ clickCount: 3 }); await p.keyboard.press("Backspace"); await h.type(text); };
+    const typeIn = async (sel, text) => { const h = await p.$(sel); await h.evaluate((x) => { x.focus(); x.select(); }); await p.keyboard.press("Backspace"); await h.type(text); };
     const saveDialog = () => p.evaluate(() => [...document.querySelectorAll("[role=dialog] button")].find((x) => x.textContent.trim() === "Guardar").click());
 
     // ---- Crear juegos en Stints
@@ -135,8 +136,8 @@ const LAND = { width: 844, height: 390, deviceScaleFactor: 2, isMobile: true, ha
     check("al volver la cobertura llega al servidor", v.some((t) => t.name === "Lluvia"));
 
     // ---- Borrar un juego: las paradas que lo montaban se quedan sin juego
-    const delBtn = await btn(/^Borrar Usadas$/);
-    await delBtn.tap();
+    // La lista se vuelve a pintar al sincronizar: si el botón cambia, se busca otra vez.
+    for (let i = 0; i < 5; i++) { try { await tap(/^Borrar Usadas$/); break; } catch { await sleep(500); } }
     v = await waitSets((x) => !x.some((t) => t.name === "Usadas"));
     pit = (await sb.from("pit_stops").select("tyre_set_id, tyres_changed").eq("event_id", e1).single()).data;
     check("borrar Usadas: desaparece y la parada se queda sin juego", !v.some((t) => t.name === "Usadas") && pit?.tyre_set_id === null && pit?.tyres_changed === true, JSON.stringify(pit));
@@ -151,7 +152,7 @@ const LAND = { width: 844, height: 390, deviceScaleFactor: 2, isMobile: true, ha
 
     check("sin errores de JavaScript", errors.length === 0, errors.join(" | "));
   } catch (e) {
-    console.log("ERROR", e.message);
+    console.log("ERROR", e.message, (e.stack || "").split("\n").slice(1, 4).join(" | "));
   } finally {
     await b?.close().catch(() => {});
     const d = await sb.rpc("delete_own_account");

@@ -57,6 +57,8 @@ interface Draft {
   mountId: string;
   newName: string;
   newTarget: string;
+  /** ¿Vuelve a salir? "" = sin decir. */
+  rejoins: "" | "yes" | "no";
 }
 
 function fromData(initial: PitStopData | null, unit: PressureUnit): Draft {
@@ -76,6 +78,7 @@ function fromData(initial: PitStopData | null, unit: PressureUnit): Draft {
     mountId: initial?.tyreSetId ?? "",
     newName: "",
     newTarget: "",
+    rejoins: initial?.rejoins === true ? "yes" : initial?.rejoins === false ? "no" : "",
   };
 }
 
@@ -86,7 +89,7 @@ function readDraft(eventId: string): Draft | null {
     for (const w of WHEELS)
       for (const f of WHEEL_FIELDS) if (typeof d.tyres[w]?.[f] !== "string") return null;
     // Borradores de antes de los juegos de ruedas no traen estos campos.
-    return { mountId: "", newName: "", newTarget: "", ...d } as Draft;
+    return { mountId: "", newName: "", newTarget: "", rejoins: "", ...d } as Draft;
   } catch {
     return null;
   }
@@ -120,6 +123,7 @@ export function PitStopDialog({
   initial,
   onClose,
   onPitOut,
+  onStay,
   clock,
   tyreSets = [],
   mounted = null,
@@ -133,6 +137,8 @@ export function PitStopDialog({
   onClose: () => void;
   /** Si el coche sigue en boxes: guardar y marcar la salida en un solo toque. */
   onPitOut?: () => void;
+  /** No vuelve a salir: al guardar se para el cronómetro (solo desde Tiempos). */
+  onStay?: () => void;
   /** Cronómetro a mano dentro de la ficha (cuando se abre desde Tiempos). */
   clock?: PitClockProps;
   /** Juegos de ruedas de la sesión. */
@@ -161,6 +167,7 @@ export function PitStopDialog({
   const [mountId, setMountId] = useState(start.mountId || (tyreSets.length === 0 ? "new" : ""));
   const [newName, setNewName] = useState(start.newName || nextSetName(tyreSets));
   const [newTarget, setNewTarget] = useState(start.newTarget);
+  const [rejoins, setRejoins] = useState<Draft["rejoins"]>(start.rejoins);
   const [error, setError] = useState<string | null>(null);
   // Juego con el que rodaba: en la primera parada se puede elegir (es el de salida).
   const [runningId, setRunningId] = useState(mounted?.id ?? "");
@@ -207,6 +214,7 @@ export function PitStopDialog({
     mountId: base.mountId === "" && mountId === "new" && tyreSets.length === 0 ? "" : mountId,
     newName: newName === nextSetName(tyreSets) ? "" : newName,
     newTarget,
+    rejoins,
   };
   const snapshot = JSON.stringify(current);
   const baseSnapshot = JSON.stringify(base);
@@ -226,6 +234,7 @@ export function PitStopDialog({
     setMountId(base.mountId || (tyreSets.length === 0 ? "new" : ""));
     setNewName(nextSetName(tyreSets));
     setNewTarget("");
+    setRejoins(base.rejoins);
     setRestored(null);
     setError(null);
   }
@@ -281,7 +290,7 @@ export function PitStopDialog({
     });
   }
 
-  function build(mountedId: string | null): PitStopData | string {
+  function build(mountedId: string | null, rejoinsValue: boolean | null): PitStopData | string {
     const parsed: Tyres = {};
     for (const w of WHEELS) {
       for (const f of WHEEL_FIELDS) {
@@ -312,6 +321,7 @@ export function PitStopDialog({
       fuelAddedL: fuelValue === null ? null : Math.round(fuelValue * 10) / 10,
       tyresChanged,
       tyreSetId: tyresChanged ? mountedId : null,
+      rejoins: rejoinsValue,
     };
   }
 
@@ -341,7 +351,9 @@ export function PitStopDialog({
         return setError("Elige qué juego de ruedas montas (o crea uno nuevo).");
       }
     }
-    const data = build(mountedId);
+    // «Guardar y Pit Out» es volver a pista aunque no se marcara.
+    const rejoinsValue = thenPitOut || rejoins === "yes" ? true : rejoins === "no" ? false : null;
+    const data = build(mountedId, rejoinsValue);
     if (typeof data === "string") {
       setError(data);
       return;
@@ -365,6 +377,7 @@ export function PitStopDialog({
     toast({ message: "Parada guardada", tone: "success", duration: 1800 });
     onClose();
     if (thenPitOut) onPitOut?.();
+    else if (rejoinsValue === false) onStay?.();
   }
 
   const numberInput = (w: Wheel, f: WheelField, label: string, placeholder: string) => (
@@ -670,12 +683,34 @@ export function PitStopDialog({
             ) : null}
           </section>
 
+          <section className="grid gap-2">
+            <h3 className="text-xs font-medium uppercase tracking-wider text-muted">
+              ¿Vuelve a salir?
+            </h3>
+            <Segmented<"yes" | "no" | "">
+              label="¿Vuelve a salir?"
+              value={rejoins}
+              onChange={setRejoins}
+              options={[
+                { value: "yes", label: "Sí, vuelve a pista" },
+                { value: "no", label: "No, se queda" },
+              ]}
+            />
+            <p className="text-xs text-muted">
+              {rejoins === "no"
+                ? onStay
+                  ? "Al guardar se para el crono. Cuando vuelva a salir, pulsa Iniciar o Pit Out: esa vuelta será de salida."
+                  : "Se quedó en boxes: la sesión siguió más tarde con otra salida."
+                : "Si vuelve a salir, la vuelta siguiente cuenta como vuelta de salida."}
+            </p>
+          </section>
+
           {error ? <Notice tone="error">{error}</Notice> : null}
         </div>
 
         {/* Dos botones iguales que caben en una fila del móvil; la X de arriba cierra sin guardar. */}
         <footer className="grid grid-cols-2 gap-2 border-t border-border px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:flex sm:justify-end sm:pb-3">
-          {onPitOut ? (
+          {onPitOut && rejoins !== "no" ? (
             <Button type="button" variant="secondary" onClick={() => save(true)} className="px-2">
               <LogOut className="h-4 w-4 shrink-0" />
               Guardar y Pit Out

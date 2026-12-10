@@ -1,3 +1,4 @@
+import { isFlyingLap } from "@/lib/lap-kind";
 import type { EventType, Lap, LapEvent, LapSector, TrackState } from "@/lib/supabase/types";
 
 export interface LapStats {
@@ -35,7 +36,8 @@ function fastest<T extends Pick<Lap, "lap_time_ms">>(laps: T[]): T | null {
 }
 
 function classify(laps: Lap[]): { clean: Lap[]; best: Lap | null } {
-  const green = laps.filter(isGreen);
+  // Las vueltas de salida y de entrada no son ritmo: fuera de mejor vuelta y media.
+  const green = laps.filter((l) => isGreen(l) && isFlyingLap(l));
   if (green.length === 0) return { clean: [], best: fastest(laps) };
 
   const med = median(green.map((l) => l.lap_time_ms));

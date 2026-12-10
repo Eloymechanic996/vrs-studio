@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Settings, Timer } from "lucide-react";
 import { Avatar } from "@/components/avatar";
+import { MainNav } from "@/components/main-nav";
 import { OutboxSync } from "@/components/outbox-sync";
 import { SignOutButton } from "@/components/sign-out-button";
 
@@ -14,20 +15,21 @@ export function AppShell({
   return (
     <div className="flex min-h-full flex-col">
       <header className="sticky top-0 z-40 border-b border-border/80 bg-background/80 pt-[env(safe-area-inset-top)] backdrop-blur-md">
-        <div className="mx-auto flex h-14 w-full max-w-7xl items-center gap-3 px-4 sm:px-6">
-          <Link href="/sessions" className="group flex min-h-10 items-center gap-2">
+        <div className="mx-auto flex h-14 w-full max-w-7xl items-center gap-2 px-3 sm:gap-3 sm:px-6">
+          <Link href="/sessions" aria-label="VRS Studio · Sesiones" className="group flex min-h-10 min-w-10 items-center justify-center gap-2">
             <span className="grid h-8 w-8 place-items-center rounded-md bg-gradient-to-br from-accent to-accent-2 text-on-accent">
               <Timer className="h-4 w-4" />
             </span>
-            <span className="font-bold tracking-tight text-lg">
+            <span className="hidden font-bold tracking-tight text-lg sm:inline">
               VRS<span className="text-accent">.</span>
             </span>
-            <span className="text-xs uppercase tracking-widest text-muted hidden sm:inline">
+            <span className="text-xs uppercase tracking-widest text-muted hidden lg:inline">
               Studio
             </span>
           </Link>
+          <MainNav />
 
-          <div className="ml-auto flex items-center gap-2">
+          <div className="ml-auto flex items-center gap-1 sm:gap-2">
             <OutboxSync />
             <Link
               href="/profile"
