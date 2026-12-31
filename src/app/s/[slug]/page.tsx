@@ -16,6 +16,7 @@ import {
   consistencyLabel,
   formatDelta,
   lapDelta,
+  sectorLapIds,
   theoreticalBestLap,
   totalPitTimeMs,
 } from "@/lib/stats";
@@ -59,7 +60,9 @@ export default async function PublicSessionPage({
   const stints = computeStints(laps, events);
   const totalPit = totalPitTimeMs(events);
   const sectorsCount = session.sectors_count ?? 0;
-  const bestSectors = sectorsCount > 0 ? bestSectorTimes(sectors, sectorsCount) : [];
+  const paceIds = sectorLapIds(laps);
+  const bestSectors =
+    sectorsCount > 0 ? bestSectorTimes(sectors.filter((s) => paceIds.has(s.lap_id)), sectorsCount) : [];
   const theoBest = sectorsCount > 0 ? theoreticalBestLap(bestSectors) : null;
 
   return (

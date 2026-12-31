@@ -16,7 +16,7 @@ import { EVENT_TYPE_LABELS, EVENT_TYPES } from "@/lib/labels";
 import { dropPitOps, enqueue, removeOp, retryOp } from "@/lib/outbox";
 import { totalElapsed } from "@/lib/stopwatch";
 import type { EventType, Lap, LapEvent, Session } from "@/lib/supabase/types";
-import { cn, formatLapTime, newId, parseLapTime } from "@/lib/utils";
+import { cn, formatLapTime, newId, parseElapsedTime } from "@/lib/utils";
 import {
   hasContent,
   pitSummary,
@@ -85,10 +85,10 @@ export function EventsTab({
 
   function add() {
     const ms = elapsed.trim()
-      ? parseLapTime(elapsed)
+      ? parseElapsedTime(elapsed)
       : Math.round(totalElapsed(stopwatch.current(), Date.now()));
     if (ms === null) {
-      setError("Tiempo no válido. Usa mm:ss.SSS o déjalo vacío para usar el cronómetro.");
+      setError("Tiempo no válido. Usa mm:ss, h:mm:ss o déjalo vacío para usar el cronómetro.");
       return;
     }
     const lap = lapNumber.trim() ? Number(lapNumber) : null;
@@ -162,7 +162,7 @@ export function EventsTab({
             </Field>
           </div>
           <Field label="Notas">
-            <Input value={notes} onChange={(e) => setNotes(e.target.value)} />
+            <Input value={notes} maxLength={500} onChange={(e) => setNotes(e.target.value)} />
           </Field>
           {error ? <Notice tone="error">{error}</Notice> : null}
           <Button onClick={add}>

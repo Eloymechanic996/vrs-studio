@@ -143,7 +143,7 @@ export function StintsTab({
 
 function StintCard({ stint, tyreSet }: { stint: Stint; tyreSet: TyreSet | null }) {
   const cv =
-    stint.laps.length >= MIN_LAPS_FOR_CONSISTENCY &&
+    stint.paceLaps >= MIN_LAPS_FOR_CONSISTENCY &&
     stint.averageMs !== null &&
     stint.stddevMs !== null &&
     stint.averageMs > 0

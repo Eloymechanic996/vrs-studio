@@ -42,6 +42,26 @@ export function parseLapTime(input: string): number | null {
   return ms > MAX_LAP_MS ? null : ms;
 }
 
+/** Tope de lo que puede llevar en marcha una sesión: un día. */
+const MAX_ELAPSED_MS = 24 * 3_600_000;
+
+/**
+ * Tiempo de sesión en el que pasa algo. No es una vuelta y puede pasar de una
+ * hora: admite "75:30", "1:15:30" y lo mismo que `parseLapTime`.
+ */
+export function parseElapsedTime(input: string): number | null {
+  const lap = parseLapTime(input);
+  if (lap !== null) return lap;
+  const m = input.trim().match(/^(?:(\d{1,2}):)?(\d{1,4}):(\d{2})(?:[.,](\d{1,3}))?$/);
+  if (!m) return null;
+  const minutes = parseInt(m[2], 10);
+  const seconds = parseInt(m[3], 10);
+  if (seconds >= 60 || (m[1] && minutes >= 60)) return null;
+  const millis = m[4] ? parseInt(m[4].padEnd(3, "0"), 10) : 0;
+  const ms = (m[1] ? parseInt(m[1], 10) * 3_600_000 : 0) + minutes * 60_000 + seconds * 1000 + millis;
+  return ms > MAX_ELAPSED_MS ? null : ms;
+}
+
 /**
  * Formatos alternativos al estándar "1:23.456":
  * - "1.23.456" o "1,23,456": el teclado numérico del móvil no tiene ":".

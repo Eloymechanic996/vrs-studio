@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lapTimeProblem, MAX_PASTED_LAPS, parseLapList, parseLapTime } from "./utils";
+import { lapTimeProblem, MAX_PASTED_LAPS, parseElapsedTime, parseLapList, parseLapTime } from "./utils";
 
 describe("tiempos escritos a mano", () => {
   it("entiende los formatos habituales", () => {
@@ -89,5 +89,18 @@ describe("newId", () => {
     } finally {
       Object.defineProperty(crypto, "randomUUID", { value: original, configurable: true });
     }
+  });
+});
+
+describe("tiempo de sesión de un evento", () => {
+  it("puede pasar de una hora; una vuelta, no", () => {
+    expect(parseLapTime("75:30")).toBeNull();
+    expect(parseElapsedTime("75:30")).toBe(4_530_000);
+    expect(parseElapsedTime("1:15:30")).toBe(4_530_000);
+    expect(parseElapsedTime("1:15:30.5")).toBe(4_530_500);
+    expect(parseElapsedTime("12:05")).toBe(725_000);
+  });
+  it("lo que no es un tiempo se rechaza", () => {
+    for (const t of ["", "hola", "10:75", "1:75:00", "30:00:00"]) expect(parseElapsedTime(t)).toBeNull();
   });
 });

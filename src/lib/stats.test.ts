@@ -4,6 +4,7 @@ import {
   computeLapStats,
   computeStints,
   formatDelta,
+  sectorLapIds,
   theoreticalBestLap,
   totalPitTimeMs,
 } from "./stats";
@@ -160,5 +161,20 @@ describe("consistencia con pocas vueltas", () => {
     expect(
       computeLapStats([lap(1, 60000, 60000), lap(2, 60100, 120100), lap(3, 60200, 180300)]).cv,
     ).not.toBeNull();
+  });
+});
+
+describe("salida y entrada no son ritmo", () => {
+  it("un stint con una sola vuelta lanzada no presume de consistencia", () => {
+    const laps = [lap(1, 75000, 75000, "Green Flag", "out"), lap(2, 60000, 135000), lap(3, 80000, 215000, "Green Flag", "in")];
+    const [stint] = computeStints(laps, []);
+    expect(stint.laps).toHaveLength(3);
+    expect(stint.paceLaps).toBe(1);
+    expect(stint.averageMs).toBe(60000);
+  });
+  it("sus sectores no cuentan para la vuelta teórica", () => {
+    const laps = [lap(1, 75000, 75000, "Green Flag", "out"), lap(2, 60000, 135000), lap(3, 61000, 196000, "Red Flag" as TrackState)];
+    expect([...sectorLapIds(laps)]).toEqual(["l2"]);
+    expect(sectorLapIds([laps[0]]).size).toBe(1);
   });
 });

@@ -49,6 +49,12 @@ function classify(laps: Lap[]): { clean: Lap[]; best: Lap | null } {
   return { clean: valid.filter((l) => l.lap_time_ms <= limit), best };
 }
 
+/** Vueltas cuyos sectores valen para la vuelta teórica: lanzadas y en verde. Si no hay ninguna, todas. */
+export function sectorLapIds(laps: Pick<Lap, "id" | "track_state" | "lap_kind">[]): Set<string> {
+  const ok = laps.filter((l) => isGreen(l) && isFlyingLap(l));
+  return new Set((ok.length > 0 ? ok : laps).map((l) => l.id));
+}
+
 /** Identificadores de las vueltas que representan el ritmo real. */
 export function cleanLapIds(laps: Lap[]): Set<string> {
   return new Set(classify(laps).clean.map((l) => l.id));
@@ -147,6 +153,8 @@ export interface Stint {
   stddevMs: number | null;
   /** Pendiente de la recta de tiempos en vueltas limpias. Positivo = pierde ritmo. */
   decayMsPerLap: number | null;
+  /** Vueltas con las que se han hecho la media y la desviación (sin salida ni entrada). */
+  paceLaps: number;
   /** Duración de la parada que abre este stint. null en el primero. */
   pitInMs: number | null;
   /** Pit In de la parada que abre este stint. null en el primero. */
@@ -233,7 +241,11 @@ export function computeStints(laps: Lap[], events: LapEvent[]): Stint[] {
     if (stintLaps.length === 0) continue;
 
     const cleanInStint = stintLaps.filter((l) => clean.has(l.id));
-    const reference = cleanInStint.length > 0 ? cleanInStint : stintLaps;
+    // Sin vueltas limpias (lluvia, otras gomas) cuentan las lanzadas, y sólo si no
+    // hay ninguna, todas: la de salida y la de entrada no son ritmo.
+    const flying = stintLaps.filter(isFlyingLap);
+    const pace = cleanInStint.length > 0 ? cleanInStint : flying;
+    const reference = pace.length > 0 ? pace : stintLaps;
     const times = reference.map((l) => l.lap_time_ms);
     const { mean, stddev } = meanAndDeviation(times);
     const decay = linearSlope(
@@ -243,6 +255,7 @@ export function computeStints(laps: Lap[], events: LapEvent[]): Stint[] {
     stints.push({
       index: stints.length + 1,
       laps: stintLaps,
+      paceLaps: pace.length,
       bestMs: Math.min(...times),
       averageMs: mean,
       stddevMs: stddev,
