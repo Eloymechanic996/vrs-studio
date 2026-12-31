@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, MapPin } from "lucide-react";
+import { allRows, must } from "@/lib/supabase/load";
 import { createClient } from "@/lib/supabase/server";
 import { CircuitDetails } from "@/components/circuit-details";
 import { Badge } from "@/components/ui/badge";
@@ -20,19 +21,31 @@ export default async function CircuitPage({ params }: { params: Promise<{ id: st
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const supabase = await createClient();
-  const { data: circuit } = await supabase.from("circuits").select("*").eq("id", id).maybeSingle();
+  const circuit = must(await supabase.from("circuits").select("*").eq("id", id).maybeSingle());
   if (!circuit) notFound();
 
-  const { data: sessions } = await supabase
-    .from("sessions")
-    .select("id, name, date, session_type, pit_box")
-    .eq("circuit_id", id)
-    .order("date", { ascending: false })
-    .limit(50);
+  const sessions = must(
+    await supabase
+      .from("sessions")
+      .select("id, name, date, session_type, pit_box")
+      .eq("circuit_id", id)
+      .order("date", { ascending: false })
+      .limit(50),
+  );
   const ids = (sessions ?? []).map((s) => s.id);
-  const { data: laps } = ids.length
-    ? await supabase.from("laps").select("*").in("session_id", ids)
-    : { data: [] as Lap[] };
+  // Cincuenta sesiones pasan fácil de mil vueltas: sin pedirlas todas, tu mejor vuelta podía faltar.
+  const laps: Lap[] = ids.length
+    ? await allRows((from, to) =>
+        supabase
+          .from("laps")
+          .select("*")
+          .in("session_id", ids)
+          .order("session_id")
+          .order("lap_number")
+          .order("id")
+          .range(from, to),
+      )
+    : [];
   const bySession = new Map<string, Lap[]>();
   for (const l of laps ?? []) bySession.set(l.session_id, [...(bySession.get(l.session_id) ?? []), l]);
   const bests = new Map<string, number | null>();

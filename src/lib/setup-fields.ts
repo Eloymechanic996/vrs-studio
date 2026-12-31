@@ -1,6 +1,19 @@
-import type { Modality } from "@/lib/supabase/types";
+import type { Modality, Setup } from "@/lib/supabase/types";
 
 export type SetupGroupKey = "steering" | "rear_axle" | "engine";
+export type SetupValues = Record<SetupGroupKey, Record<string, string>>;
+
+/** Letras que caben en cada campo del setup. */
+export const SETUP_FIELD_MAX = 200;
+
+/** Lo guardado en la base, con la forma que usa la pantalla. */
+export function setupValues(row: Setup | null): SetupValues {
+  return {
+    steering: (row?.steering as Record<string, string> | undefined) ?? {},
+    rear_axle: (row?.rear_axle as Record<string, string> | undefined) ?? {},
+    engine: (row?.engine as Record<string, string> | undefined) ?? {},
+  };
+}
 
 export interface SetupGroupDef {
   key: SetupGroupKey;

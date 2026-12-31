@@ -199,3 +199,35 @@ describe("juegos de ruedas en la cola", () => {
     expect(queue.map((o: { id: string }) => o.id)).toEqual(["o2", "p1"]);
   });
 });
+
+describe("setup en la cola", () => {
+  const values = (caster: string) => ({ steering: { Caster: caster }, rear_axle: {}, engine: {} });
+  const setupOp = (id: string, caster: string, extra: object = {}) => ({
+    kind: "setup" as const,
+    id,
+    sessionId: "s",
+    createdAt: "x",
+    values: values(caster),
+    ...extra,
+  });
+
+  it("sin cobertura se queda en el dispositivo, y sólo el último de cada sesión", async () => {
+    const { enqueueSetup } = await import("./outbox");
+    store.set("vrs:outbox:v1", JSON.stringify([lapOp("V1"), setupOp("otra", "9", { sessionId: "z" })]));
+    enqueueSetup(setupOp("a", "1"));
+    enqueueSetup(setupOp("b", "2"));
+    const queue = JSON.parse(store.get("vrs:outbox:v1") ?? "[]");
+    expect(queue.map((o: { id: string }) => o.id)).toEqual(["V1", "otra", "b"]);
+  });
+
+  it("al volver a abrir manda lo escrito aquí, y sin nada pendiente, lo del servidor", async () => {
+    const { mergeSetup } = await import("./outbox");
+    const server = { id: "x", session_id: "s", updated_at: "", ...values("0") };
+    expect(mergeSetup(server, [setupOp("a", "1")], "s").values.steering.Caster).toBe("1");
+    expect(mergeSetup(server, [setupOp("a", "1")], "otra").values.steering.Caster).toBe("0");
+    expect(mergeSetup(null, [], "s")).toEqual({
+      values: { steering: {}, rear_axle: {}, engine: {} },
+      op: null,
+    });
+  });
+});

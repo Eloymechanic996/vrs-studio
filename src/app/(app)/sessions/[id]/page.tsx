@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
+import { isMissingTable } from "@/lib/supabase/load";
 import { sectorsOfSession } from "@/lib/supabase/sectors";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
@@ -21,17 +22,16 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
   const { id } = await params;
   const supabase = await createClient();
 
-  const { data: session } = await supabase.from("sessions").select("*").eq("id", id).maybeSingle();
+  const loadSession = () => supabase.from("sessions").select("*").eq("id", id).maybeSingle();
+  let sessionRow = await loadSession();
+  // Un fallo suelto de la base no debe sacarte de la sesión a media tanda.
+  if (sessionRow.error) sessionRow = await loadSession();
+  if (sessionRow.error) throw new Error(sessionRow.error.message);
+  const session = sessionRow.data;
   if (!session) notFound();
 
-  const [
-    { data: laps },
-    { data: events },
-    { data: setup },
-    { data: copyCandidates },
-    { data: pitStops },
-    { data: tyreSets },
-  ] = await Promise.all([
+  const [lapRows, eventRows, setupRow, { data: copyCandidates }, pitRows, tyreRows] =
+    await Promise.all([
       supabase
         .from("laps")
         .select("*")
@@ -57,8 +57,19 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
       supabase.from("tyre_sets").select("*").eq("session_id", id).order("created_at"),
     ]);
 
+  // null = no se ha podido cargar. No es lo mismo que «no hay», y se enseña distinto.
+  const laps = lapRows.error ? null : lapRows.data;
+  const events = eventRows.error ? null : eventRows.data;
+  const setup = setupRow.error ? null : { row: setupRow.data };
+  const pitStops =
+    pitRows.error && !isMissingTable(pitRows.error) ? null : (pitRows.data ?? []).map(fromRow);
+  const tyreSets =
+    tyreRows.error && !isMissingTable(tyreRows.error)
+      ? null
+      : (tyreRows.data ?? []).map(tyreSetFromRow);
   const lapIds = (laps ?? []).map((l) => l.id);
-  const sectors = lapIds.length > 0 ? await sectorsOfSession(supabase, id) : [];
+  const sectors =
+    lapIds.length > 0 ? await sectorsOfSession(supabase, id).catch(() => null) : [];
 
   const today = todayISO();
   const upcoming = session.date > today ? upcomingLabel(session.date, today) : null;
@@ -115,18 +126,20 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
             isPublic={session.is_public}
             slug={session.public_slug}
           />
-          <ShareSummaryButton
-            slug={session.is_public ? session.public_slug : null}
-            text={sessionShareText({
-              name: session.name,
-              circuit: session.circuit,
-              date: session.date,
-              laps: laps ?? [],
-              pitIns: (events ?? []).filter((e) => e.event_type === "Pit In").length,
-              pitStops: (pitStops ?? []).map(fromRow),
-              url: null,
-            })}
-          />
+          {laps && events && pitStops ? (
+            <ShareSummaryButton
+              slug={session.is_public ? session.public_slug : null}
+              text={sessionShareText({
+                name: session.name,
+                circuit: session.circuit,
+                date: session.date,
+                laps,
+                pitIns: events.filter((e) => e.event_type === "Pit In").length,
+                pitStops,
+                url: null,
+              })}
+            />
+          ) : null}
           <ExportButtons sessionId={session.id} />
         </div>
       </div>
@@ -135,12 +148,12 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
 
       <SessionWorkspace
         session={session}
-        laps={laps ?? []}
-        events={events ?? []}
-        setup={setup ?? null}
-        sectors={sectors ?? []}
-        pitStops={(pitStops ?? []).map(fromRow)}
-        tyreSets={(tyreSets ?? []).map(tyreSetFromRow)}
+        laps={laps}
+        events={events}
+        setup={setup}
+        sectors={sectors}
+        pitStops={pitStops}
+        tyreSets={tyreSets}
         copyCandidates={copyCandidates ?? []}
       />
     </div>

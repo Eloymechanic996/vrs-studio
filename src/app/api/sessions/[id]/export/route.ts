@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import ExcelJS from "exceljs";
 import { createClient } from "@/lib/supabase/server";
+import { problemPage } from "@/lib/problem-page";
+import { isMissingTable } from "@/lib/supabase/load";
 import { sectorsOfSession } from "@/lib/supabase/sectors";
 import { xlsxTemplateProblem } from "@/lib/xlsx-guard";
 import { LAP_KIND_LABELS, lapKind } from "@/lib/lap-kind";
@@ -25,6 +27,7 @@ import {
   balanceReading,
   fromRow,
   pitTotals,
+  stayedInPits,
   tempOrder,
   wheelReading,
   WHEEL_FIELDS,
@@ -47,6 +50,7 @@ const toExcelTime = (ms: number) => ms / 86_400_000;
 
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return NextResponse.json({ error: "No encontrada" }, { status: 404 });
   return buildResponse(id, null);
 }
 
@@ -71,10 +75,22 @@ async function buildResponse(id: string, template: ArrayBuffer | null) {
   } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "No autorizado" }, { status: 401 });
 
-  const { data: session } = await supabase.from("sessions").select("*").eq("id", id).maybeSingle();
+  // Si algo no se puede leer, no hay Excel: uno al que le faltan vueltas parece entero.
+  const unavailable = () => {
+    const message = "No se han podido leer los datos de la sesión. Inténtalo de nuevo.";
+    return template
+      ? NextResponse.json({ error: message }, { status: 503 })
+      : problemPage(message, { href: `/sessions/${id}`, label: "Volver a la sesión" });
+  };
+  const { data: session, error: sessionError } = await supabase
+    .from("sessions")
+    .select("*")
+    .eq("id", id)
+    .maybeSingle();
+  if (sessionError) return unavailable();
   if (!session) return NextResponse.json({ error: "No encontrada" }, { status: 404 });
 
-  const [{ data: laps }, { data: events }, { data: setup }, { data: pitRows }, { data: tyreSetRows }] = await Promise.all([
+  const results = await Promise.all([
     supabase.from("laps").select("*").eq("session_id", id).order("lap_number", { ascending: true }),
     supabase
       .from("events")
@@ -85,13 +101,17 @@ async function buildResponse(id: string, template: ArrayBuffer | null) {
     supabase.from("pit_stops").select("*").eq("session_id", id),
     supabase.from("tyre_sets").select("id, name").eq("session_id", id),
   ]);
+  if (results.some((r) => r.error && !isMissingTable(r.error))) return unavailable();
+  const [{ data: laps }, { data: events }, { data: setup }, { data: pitRows }, { data: tyreSetRows }] = results;
   const pitStops = new Map((pitRows ?? []).map((r) => [r.event_id, fromRow(r)]));
   const setNames = new Map((tyreSetRows ?? []).map((t) => [t.id, t.name]));
 
   const lapList = laps ?? [];
   const eventList = events ?? [];
   const lapIds = lapList.map((l) => l.id);
-  const sectorsList: LapSector[] = lapIds.length > 0 ? await sectorsOfSession(supabase, id) : [];
+  const sectorsList: LapSector[] | null =
+    lapIds.length > 0 ? await sectorsOfSession(supabase, id).catch(() => null) : [];
+  if (sectorsList === null) return unavailable();
 
   const wb = new ExcelJS.Workbook();
   if (template) {
@@ -116,7 +136,7 @@ async function buildResponse(id: string, template: ArrayBuffer | null) {
     buildSummarySheet(wb, session, lapList, eventList, [...pitStops.values()]);
     buildLapsSheet(wb, lapList, sectorsList, session.sectors_count);
     if (session.sectors_count > 0) buildSectorsSheet(wb, sectorsList, session.sectors_count, sectorLapIds(laps ?? []));
-    buildStintsSheet(wb, lapList, eventList);
+    buildStintsSheet(wb, lapList, eventList, stayedInPits(pitStops.values()));
     buildEventsSheet(wb, eventList);
     if (pitStops.size > 0) buildPitSheet(wb, eventList, pitStops, setNames);
     buildSetupSheet(wb, setup);
@@ -203,7 +223,7 @@ function buildSummarySheet(
 
   sheet.addRow({ k: "Consistencia", v: consistencyLabel(stats.cv).label });
 
-  const pitTotal = totalPitTimeMs(events);
+  const pitTotal = totalPitTimeMs(events, stayedInPits(stops));
   if (pitTotal > 0) addTime("Tiempo total en boxes", pitTotal);
   if (stops.length > 0) {
     const totals = pitTotals(stops);
@@ -301,7 +321,12 @@ function buildSectorsSheet(wb: ExcelJS.Workbook, sectors: LapSector[], sectorsCo
   styleHeader(sheet);
 }
 
-function buildStintsSheet(wb: ExcelJS.Workbook, laps: Lap[], events: LapEvent[]) {
+function buildStintsSheet(
+  wb: ExcelJS.Workbook,
+  laps: Lap[],
+  events: LapEvent[],
+  stayed: ReadonlySet<string>,
+) {
   const sheet = wb.addWorksheet("Stints");
   sheet.columns = [
     { header: "Stint", key: "i", width: 8 },
@@ -313,7 +338,7 @@ function buildStintsSheet(wb: ExcelJS.Workbook, laps: Lap[], events: LapEvent[])
     { header: "Decay (s/v)", key: "decay", width: 14 },
     { header: "Parada previa", key: "pit", width: 14 },
   ];
-  for (const s of computeStints(laps, events)) {
+  for (const s of computeStints(laps, events, stayed)) {
     const row = sheet.addRow({
       i: s.index,
       n: s.laps.length,

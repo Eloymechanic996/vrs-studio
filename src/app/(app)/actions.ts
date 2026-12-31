@@ -10,7 +10,6 @@ import { AVATAR_BUCKET } from "@/lib/profile";
 import { MODALITIES, SESSION_TYPES, TRACK_STATES, WEATHERS } from "@/lib/labels";
 import { APPEARANCES, type AppearanceId, type UserSettings } from "@/lib/settings";
 import { LAP_KINDS } from "@/lib/lap-kind";
-import type { Json } from "@/lib/supabase/types";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
 
@@ -240,10 +239,12 @@ export async function duplicateSession(sessionId: string): Promise<ActionResult>
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
-  const [{ data: source }, { data: setup }] = await Promise.all([
+  const [{ data: source, error: sourceError }, { data: setup, error: setupError }] = await Promise.all([
     supabase.from("sessions").select("*").eq("id", sessionId).maybeSingle(),
     supabase.from("setups").select("*").eq("session_id", sessionId).maybeSingle(),
   ]);
+  // Mejor no duplicar que dejar una copia sin su setup y sin decirlo.
+  if (sourceError || setupError) return fail("No se pudo duplicar la sesión. Inténtalo de nuevo.");
   if (!source) return fail("Sesión no encontrada.");
 
   const { data: created, error } = await supabase
@@ -390,33 +391,6 @@ export async function toggleSessionPublic(input: {
   // Sin filas: la sesión no existe o no es tuya. Antes respondía OK igualmente.
   if (error || !changed?.length) return fail("No se pudo cambiar la visibilidad.");
   revalidatePath(`/sessions/${input.session_id}`);
-  return OK;
-}
-
-const setupValues = z.record(z.string(), z.string().max(200));
-
-export async function saveSetup(input: {
-  session_id: string;
-  steering: Record<string, string>;
-  rear_axle: Record<string, string>;
-  engine: Record<string, string>;
-}): Promise<ActionResult> {
-  const parsed = z
-    .object({ session_id: id, steering: setupValues, rear_axle: setupValues, engine: setupValues })
-    .safeParse(input);
-  if (!parsed.success) return fail("Datos de setup no válidos.");
-
-  const supabase = await createClient();
-  const { error } = await supabase.from("setups").upsert(
-    {
-      session_id: parsed.data.session_id,
-      steering: parsed.data.steering as NonNullable<Json>,
-      rear_axle: parsed.data.rear_axle as NonNullable<Json>,
-      engine: parsed.data.engine as NonNullable<Json>,
-    },
-    { onConflict: "session_id" },
-  );
-  if (error) return fail("No se pudo guardar el setup.");
   return OK;
 }
 

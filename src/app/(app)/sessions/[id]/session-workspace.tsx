@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { deleteLap } from "@/app/(app)/actions";
+import { LoadFailed } from "@/components/load-failed";
 import { useToast } from "@/components/toast";
 import { useUndoableDelete } from "@/hooks/use-undoable-delete";
 import { Flag, Layers, Settings, Timer, Trash2 } from "lucide-react";
@@ -17,6 +18,7 @@ import {
   mergeEvents,
   mergeLaps,
   mergePitStops,
+  mergeSetup,
   mergeTyreSets,
   pruneSynced,
   useOutbox,
@@ -40,7 +42,62 @@ const TABS = [
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
 
+/** Lo que llega del servidor. null = no se ha podido cargar, que no es lo mismo que «no hay». */
+interface Loaded {
+  laps: Lap[] | null;
+  events: LapEvent[] | null;
+  setup: { row: Setup | null } | null;
+  sectors: LapSector[] | null;
+  pitStops: PitStopData[] | null;
+  tyreSets: TyreSet[] | null;
+}
+
+/** Lo último que se cargó bien: si una recarga falla, la pantalla no se vacía a media tanda. */
+function useLastGood<T>(value: T | null): T | null {
+  const [good, setGood] = useState(value);
+  if (value !== null && value !== good) setGood(value);
+  return value ?? good;
+}
+
 export function SessionWorkspace({
+  session,
+  copyCandidates,
+  ...loaded
+}: Loaded & {
+  session: Session;
+  copyCandidates: { id: string; name: string; date: string }[];
+}) {
+  const laps = useLastGood(loaded.laps);
+  const events = useLastGood(loaded.events);
+  const setup = useLastGood(loaded.setup);
+  const sectors = useLastGood(loaded.sectors);
+  const pitStops = useLastGood(loaded.pitStops);
+  const tyreSets = useLastGood(loaded.tyreSets);
+
+  // Sin las vueltas y los eventos de antes no se sabe por qué vuelta va ni desde qué
+  // tiempo cuenta el crono: lo que se marcara quedaría mal colocado.
+  if (!laps || !events || !sectors || !pitStops || !tyreSets) {
+    return (
+      <LoadFailed title="No se han podido cargar los datos de esta sesión">
+        Siguen guardados. Lo que marcaste en este dispositivo tampoco se ha perdido y se envía solo.
+      </LoadFailed>
+    );
+  }
+  return (
+    <Workspace
+      session={session}
+      laps={laps}
+      events={events}
+      setup={setup}
+      sectors={sectors}
+      pitStops={pitStops}
+      tyreSets={tyreSets}
+      copyCandidates={copyCandidates}
+    />
+  );
+}
+
+function Workspace({
   session,
   laps: serverLaps,
   events: serverEvents,
@@ -53,7 +110,7 @@ export function SessionWorkspace({
   session: Session;
   laps: Lap[];
   events: LapEvent[];
-  setup: Setup | null;
+  setup: { row: Setup | null } | null;
   sectors: LapSector[];
   pitStops: PitStopData[];
   tyreSets: TyreSet[];
@@ -105,6 +162,11 @@ export function SessionWorkspace({
   const tyreData = useMemo(
     () => mergeTyreSets(serverTyreSets, queue, session.id),
     [serverTyreSets, queue, session.id],
+  );
+
+  const setupData = useMemo(
+    () => mergeSetup(setup?.row ?? null, queue, session.id),
+    [setup, queue, session.id],
   );
 
   useEffect(() => {
@@ -203,7 +265,18 @@ export function SessionWorkspace({
       ) : null}
       {show("setup") ? (
         <div className={panel("setup")}>
-          <SetupTab session={session} setup={setup} copyCandidates={copyCandidates} />
+          {setup || setupData.op ? (
+            <SetupTab
+              session={session}
+              initial={setupData.values}
+              op={setupData.op}
+              copyCandidates={copyCandidates}
+            />
+          ) : (
+            <LoadFailed title="No se ha podido cargar el setup">
+              Sigue guardado. No se enseña vacío para que no lo pises sin querer.
+            </LoadFailed>
+          )}
         </div>
       ) : null}
       {show("danger") ? (

@@ -222,6 +222,11 @@ export function balanceReading(t: Tyres): Reading[] {
   return out;
 }
 
+/** Los Pit In en los que se dijo «No, se queda»: ahí no hay tiempo de parada. */
+export function stayedInPits(stops: Iterable<PitStopData>): Set<string> {
+  return new Set([...stops].filter((p) => p.rejoins === false).map((p) => p.eventId));
+}
+
 /** Totales de la sesión para el resumen de Stints. */
 export function pitTotals(stops: PitStopData[]) {
   return {

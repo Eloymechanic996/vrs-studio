@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { format } from "date-fns";
 import { Copy, Save } from "lucide-react";
-import { loadSetupFrom, saveSetup } from "@/app/(app)/actions";
+import { loadSetupFrom } from "@/app/(app)/actions";
 import { useToast } from "@/components/toast";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -13,67 +13,60 @@ import {
   CROWN_FIELD,
   PINION_FIELD,
   RATIO_FIELD,
+  SETUP_FIELD_MAX,
   setupGroupsFor,
   type SetupGroupKey,
+  type SetupValues,
 } from "@/lib/setup-fields";
-import type { Session, Setup } from "@/lib/supabase/types";
-import { parseDateOnly } from "@/lib/utils";
-
-type Values = Record<SetupGroupKey, Record<string, string>>;
+import { enqueueSetup, retryOp, type SetupOp } from "@/lib/outbox";
+import type { Session } from "@/lib/supabase/types";
+import { newId, parseDateOnly } from "@/lib/utils";
 
 const AUTOSAVE_MS = 1500;
 
 export function SetupTab({
   session,
-  setup,
+  initial,
+  op,
   copyCandidates,
 }: {
   session: Session;
-  setup: Setup | null;
+  /** Lo guardado: en este dispositivo si aún no se ha enviado, o en el servidor. */
+  initial: SetupValues;
+  /** El último guardado de este dispositivo, si sigue en la cola. */
+  op: SetupOp | null;
   copyCandidates: { id: string; name: string; date: string }[];
 }) {
   const toast = useToast();
   const groups = useMemo(() => setupGroupsFor(session.modality), [session.modality]);
-  const [values, setValues] = useState<Values>({
-    steering: (setup?.steering as Record<string, string>) ?? {},
-    rear_axle: (setup?.rear_axle as Record<string, string>) ?? {},
-    engine: (setup?.engine as Record<string, string>) ?? {},
-  });
+  const [values, setValues] = useState<SetupValues>(initial);
   const [dirty, setDirty] = useState(false);
-  const [savedAt, setSavedAt] = useState<string | null>(null);
   const [copyFrom, setCopyFrom] = useState("");
   const [pending, startTransition] = useTransition();
   const valuesRef = useRef(values);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  async function persist(): Promise<boolean> {
-    if (timer.current) clearTimeout(timer.current);
-    try {
-      const result = await saveSetup({ session_id: session.id, ...valuesRef.current });
-      if (!result.ok) {
-        toast({ message: result.error, tone: "error" });
-        return false;
-      }
-      setDirty(false);
-      setSavedAt(new Date().toLocaleTimeString("es-ES"));
-      return true;
-    } catch {
-      toast({ message: "Sin conexión: el setup se guardará al pulsar Guardar con cobertura.", tone: "error" });
-      return false;
-    }
-  }
+  /** Va a la cola de este dispositivo, como las vueltas: sin cobertura no se pierde. */
+  const persist = useCallback(() => {
+    if (timer.current === null) return;
+    clearTimeout(timer.current);
+    timer.current = null;
+    enqueueSetup({
+      kind: "setup",
+      id: newId(),
+      sessionId: session.id,
+      createdAt: new Date().toISOString(),
+      values: valuesRef.current,
+    });
+    setDirty(false);
+  }, [session.id]);
 
-  const persistRef = useRef(persist);
-  useEffect(() => {
-    persistRef.current = persist;
-  });
-
-  function schedule(next: Values) {
+  function schedule(next: SetupValues) {
     valuesRef.current = next;
     setValues(next);
     setDirty(true);
     if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => void persistRef.current(), AUTOSAVE_MS);
+    timer.current = setTimeout(persist, AUTOSAVE_MS);
   }
 
   function change(group: SetupGroupKey, field: string, value: string) {
@@ -84,12 +77,20 @@ export function SetupTab({
     schedule({ ...valuesRef.current, [group]: groupValues });
   }
 
+  // Lo escrito en el último segundo y medio se guarda también al cerrar la app, al
+  // cambiar a otra o al salir de la sesión.
   useEffect(() => {
-    if (!dirty) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+    const onHide = () => {
+      if (document.visibilityState === "hidden") persist();
+    };
+    window.addEventListener("pagehide", persist);
+    document.addEventListener("visibilitychange", onHide);
+    return () => {
+      window.removeEventListener("pagehide", persist);
+      document.removeEventListener("visibilitychange", onHide);
+      persist();
+    };
+  }, [persist]);
 
   function copySetup() {
     if (!copyFrom) return;
@@ -151,6 +152,7 @@ export function SetupTab({
                   inputMode={field === PINION_FIELD || field === CROWN_FIELD ? "numeric" : undefined}
                   enterKeyHint="next"
                   autoComplete="off"
+                  maxLength={SETUP_FIELD_MAX}
                   onChange={(e) => change(group.key, field, e.target.value)}
                 />
               </Field>
@@ -159,6 +161,7 @@ export function SetupTab({
               <Field label="Notas" className="mt-2 sm:col-span-2 lg:col-span-1">
                 <Textarea
                   value={engineNotes}
+                  maxLength={SETUP_FIELD_MAX}
                   onChange={(e) => change("engine", "notes", e.target.value)}
                   rows={3}
                 />
@@ -169,10 +172,29 @@ export function SetupTab({
       ))}
 
       <div className="flex items-center justify-end gap-3 lg:col-span-3">
-        <p className="text-xs text-muted">
-          {dirty ? "Cambios sin guardar..." : savedAt ? `Guardado a las ${savedAt}` : "Se guarda automáticamente"}
-        </p>
-        <Button onClick={() => void persist()} size="lg" disabled={!dirty}>
+        {op?.error && !dirty ? (
+          <p className="flex flex-wrap items-center justify-end gap-x-2 text-xs text-danger" title={op.error}>
+            No se ha podido guardar.
+            <button
+              type="button"
+              onClick={() => retryOp(op.id)}
+              className="min-h-8 font-medium underline pointer-coarse:min-h-10"
+            >
+              Reintentar
+            </button>
+          </p>
+        ) : (
+          <p className="text-xs text-muted" role="status">
+            {dirty
+              ? "Cambios sin guardar..."
+              : op === null
+                ? "Se guarda automáticamente"
+                : op.synced
+                  ? "Guardado"
+                  : "Guardado en este dispositivo. Se envía en cuanto haya cobertura."}
+          </p>
+        )}
+        <Button onClick={persist} size="lg" disabled={!dirty}>
           <Save className="h-4 w-4" />
           Guardar setup
         </Button>

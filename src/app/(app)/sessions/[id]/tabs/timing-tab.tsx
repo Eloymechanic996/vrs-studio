@@ -31,6 +31,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, Input, Select } from "@/components/ui/input";
+import { Notice } from "@/components/ui/notice";
 import type { Stopwatch } from "@/hooks/use-stopwatch";
 import { TRACK_STATE_LABELS, TRACK_STATES } from "@/lib/labels";
 import { enqueue, enqueueMany, withdrawOp, type OutboxOp } from "@/lib/outbox";
@@ -38,6 +39,7 @@ import {
   bestSectorTimes,
   computeLapStats,
   sectorLapIds,
+  splitLaps,
   theoreticalBestLap,
 } from "@/lib/stats";
 import {
@@ -47,6 +49,7 @@ import {
   markSector,
   reset,
   start,
+  stayInBox,
   pause,
   totalElapsed,
   lapElapsed,
@@ -521,8 +524,17 @@ export function TimingTab({
 
   /** La ficha dice que no vuelve a salir: el crono se para y la vuelta queda a cero. */
   function stayInPits() {
-    const s = current();
-    commit(reset(s, lastLap?.total_time_ms ?? 0, timestamp(), MAX_LAP_MS));
+    // Cuenta hasta lo último marcado (el Pit In), no hasta que se guardó la ficha.
+    const total = totalElapsed(current(), timestamp());
+    commit(
+      stayInBox(
+        Math.max(
+          pitStop?.atMs ?? 0,
+          lastLap?.total_time_ms ?? 0,
+          ...events.map((e) => e.elapsed_ms).filter((ms) => ms <= total),
+        ),
+      ),
+    );
     toast({
       message: "Se queda en boxes: crono parado. Pulsa Iniciar o Pit Out cuando vuelva a salir.",
       duration: 4000,
@@ -558,6 +570,7 @@ export function TimingTab({
     [sectors, laps],
   );
   const paceIds = useMemo(() => sectorLapIds(laps), [laps]);
+  const split = useMemo(() => splitLaps(laps), [laps]);
   const bestSectors = useSectors
     ? bestSectorTimes(visibleSectors.filter((s) => paceIds.has(s.lap_id)), sectorsCount)
     : [];
@@ -886,6 +899,15 @@ export function TimingTab({
                 Aún no hay vueltas registradas.
               </p>
             ) : (
+              <>
+              {split.length > 0 ? (
+                <Notice tone="info" className="m-3">
+                  {split.length === 1
+                    ? `Las vueltas ${split[0][0].lap_number} y ${split[0][1].lap_number} juntas suman una`
+                    : `Hay ${split.length} vueltas partidas en dos (${split.map(([a, b]) => `${a.lap_number} y ${b.lap_number}`).join(", ")})`}
+                  : parece un toque de más. No cuentan para la mejor vuelta ni para la media.
+                </Notice>
+              ) : null}
               <div className="relative lg:max-h-[520px] lg:overflow-y-auto">
                 <LapTable
                   laps={laps}
@@ -901,6 +923,7 @@ export function TimingTab({
                   onDelete={onDelete}
                 />
               </div>
+              </>
             )}
           </CardContent>
         </Card>

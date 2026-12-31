@@ -9,6 +9,7 @@ import {
   pause,
   reset,
   start,
+  stayInBox,
   totalElapsed,
   undoLapMark,
 } from "./stopwatch";
@@ -193,5 +194,17 @@ describe("vueltas de salida y de entrada", () => {
     const b = markLap(start(paused, 500000), 530000, 5000);
     if (b.kind !== "lap") throw new Error();
     expect(b.lap.kind).toBe("normal");
+  });
+});
+
+describe("se queda en boxes", () => {
+  it("el crono se para donde entró, un instante detrás de lo último marcado", () => {
+    const s = stayInBox(100000.4);
+    expect(s.runningSince).toBeNull();
+    expect(s.accumulated).toBe(100001);
+    // Al volver a salir, la vuelta empieza de cero y es de salida.
+    const out = start(s, 5000);
+    expect(lapElapsed(out, 5000)).toBe(0);
+    expect(out.outLap).toBe(true);
   });
 });
