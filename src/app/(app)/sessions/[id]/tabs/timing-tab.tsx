@@ -37,6 +37,7 @@ import { enqueue, enqueueMany, withdrawOp, type OutboxOp } from "@/lib/outbox";
 import {
   bestSectorTimes,
   computeLapStats,
+  sectorLapIds,
   theoreticalBestLap,
 } from "@/lib/stats";
 import {
@@ -556,8 +557,9 @@ export function TimingTab({
     },
     [sectors, laps],
   );
+  const paceIds = useMemo(() => sectorLapIds(laps), [laps]);
   const bestSectors = useSectors
-    ? bestSectorTimes(visibleSectors, sectorsCount)
+    ? bestSectorTimes(visibleSectors.filter((s) => paceIds.has(s.lap_id)), sectorsCount)
     : [];
   const theoBest = useSectors ? theoreticalBestLap(bestSectors) : null;
 

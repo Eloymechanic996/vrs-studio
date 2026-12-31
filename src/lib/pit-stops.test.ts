@@ -182,6 +182,15 @@ describe("consumo de gasolina", () => {
     ]);
     expect(r).toEqual({ perLap: 0.52, laps: 20, litres: 10.4, lastFill: 5.4, lapsPerFill: 10 });
   });
+  it("una parada sólo de ruedas no parte el tramo", () => {
+    // 6 L tras 10 vueltas y otros 6 tras otras 10, con una parada de ruedas en medio.
+    const r = fuelUse([
+      { lap: 11, fuelAddedL: 6 },
+      { lap: 16, fuelAddedL: null },
+      { lap: 21, fuelAddedL: 6 },
+    ]);
+    expect(r).toMatchObject({ perLap: 0.6, laps: 20, litres: 12 });
+  });
   it("sin gasolina apuntada no hay consumo", () => {
     expect(fuelUse([{ lap: 5, fuelAddedL: null }])).toBeNull();
     expect(fuelUse([])).toBeNull();

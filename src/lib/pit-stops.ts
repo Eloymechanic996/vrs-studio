@@ -403,8 +403,8 @@ export interface FuelUse {
 }
 
 /**
- * Lo que se echa en cada parada es lo que se gastó desde la anterior (o desde la
- * salida): así sale el consumo sin saber el tamaño del depósito.
+ * Lo que se echa en cada parada es lo que se gastó desde la última en que se echó
+ * (o desde la salida): así sale el consumo sin saber el tamaño del depósito.
  * `stops` en orden, con la vuelta en curso de cada Pit In.
  */
 export function fuelUse(stops: { lap: number | null; fuelAddedL: number | null }[]): FuelUse | null {
@@ -415,12 +415,13 @@ export function fuelUse(stops: { lap: number | null; fuelAddedL: number | null }
   for (const s of stops) {
     if (s.lap === null) continue;
     const between = s.lap - prevLap;
-    if (s.fuelAddedL !== null && s.fuelAddedL > 0) {
-      lastFill = s.fuelAddedL;
-      if (between > 0) {
-        laps += between;
-        litres += s.fuelAddedL;
-      }
+    // Una parada sin gasolina (sólo ruedas) no cierra el tramo: lo que se eche en
+    // la siguiente es también lo gastado en las vueltas de antes de ésta.
+    if (s.fuelAddedL === null || s.fuelAddedL <= 0) continue;
+    lastFill = s.fuelAddedL;
+    if (between > 0) {
+      laps += between;
+      litres += s.fuelAddedL;
     }
     prevLap = s.lap;
   }

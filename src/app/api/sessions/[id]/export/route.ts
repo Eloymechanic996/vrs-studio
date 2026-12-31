@@ -14,6 +14,8 @@ import {
   bestSectorTimes,
   computeLapStats,
   computeStints,
+  MIN_LAPS_FOR_CONSISTENCY,
+  sectorLapIds,
   consistencyLabel,
   theoreticalBestLap,
   totalPitTimeMs,
@@ -113,7 +115,7 @@ async function buildResponse(id: string, template: ArrayBuffer | null) {
   try {
     buildSummarySheet(wb, session, lapList, eventList, [...pitStops.values()]);
     buildLapsSheet(wb, lapList, sectorsList, session.sectors_count);
-    if (session.sectors_count > 0) buildSectorsSheet(wb, sectorsList, session.sectors_count);
+    if (session.sectors_count > 0) buildSectorsSheet(wb, sectorsList, session.sectors_count, sectorLapIds(laps ?? []));
     buildStintsSheet(wb, lapList, eventList);
     buildEventsSheet(wb, eventList);
     if (pitStops.size > 0) buildPitSheet(wb, eventList, pitStops, setNames);
@@ -272,14 +274,14 @@ function buildLapsSheet(
   styleHeader(sheet);
 }
 
-function buildSectorsSheet(wb: ExcelJS.Workbook, sectors: LapSector[], sectorsCount: number) {
+function buildSectorsSheet(wb: ExcelJS.Workbook, sectors: LapSector[], sectorsCount: number, paceIds: Set<string>) {
   const sheet = wb.addWorksheet("Sectores");
   sheet.columns = [
     { header: "Sector", key: "n", width: 16 },
     { header: "Mejor", key: "best", width: 14 },
     { header: "Vueltas con dato", key: "count", width: 18 },
   ];
-  const best = bestSectorTimes(sectors, sectorsCount);
+  const best = bestSectorTimes(sectors.filter((s) => paceIds.has(s.lap_id)), sectorsCount);
   for (let i = 1; i <= sectorsCount; i++) {
     const t = best[i - 1];
     const row = sheet.addRow({
@@ -318,7 +320,7 @@ function buildStintsSheet(wb: ExcelJS.Workbook, laps: Lap[], events: LapEvent[])
       best: s.bestMs !== null ? toExcelTime(s.bestMs) : "—",
       avg: s.averageMs !== null ? toExcelTime(s.averageMs) : "—",
       sd: s.stddevMs !== null ? s.stddevMs / 1000 : "—",
-      cv: s.averageMs && s.stddevMs !== null ? s.stddevMs / s.averageMs : "—",
+      cv: s.paceLaps >= MIN_LAPS_FOR_CONSISTENCY && s.averageMs && s.stddevMs !== null ? s.stddevMs / s.averageMs : "—",
       decay: s.decayMsPerLap !== null ? s.decayMsPerLap / 1000 : "—",
       pit: s.pitInMs !== null ? toExcelTime(s.pitInMs) : "—",
     });

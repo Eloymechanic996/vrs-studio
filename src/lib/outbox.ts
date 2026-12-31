@@ -159,14 +159,19 @@ export function enqueuePit(op: PitOp) {
   void flushOutbox();
 }
 
-/** Guarda un juego de ruedas. Lo pendiente del mismo juego queda sustituido. */
+/**
+ * Guarda un juego de ruedas. Lo pendiente del mismo juego queda sustituido EN SU
+ * SITIO: si pasara al final, la ficha de boxes que lo usa llegaría antes que el
+ * juego, la base la rechazaría y se podría perder al descartar.
+ */
 export function enqueueTyreSet(op: TyreSetOp) {
-  mutate((list) => [
-    ...list.filter(
-      (o) => !(o.kind === "tyreSet" && o.tyreSetId === op.tyreSetId && !o.synced && o.id !== sendingId),
-    ),
-    op,
-  ]);
+  mutate((list) => {
+    const pending = (o: OutboxOp) =>
+      o.kind === "tyreSet" && o.tyreSetId === op.tyreSetId && !o.synced && o.id !== sendingId;
+    const at = list.findIndex(pending);
+    if (at === -1) return [...list, op];
+    return list.flatMap((o, i) => (i === at ? [op] : pending(o) ? [] : [o]));
+  });
   void flushOutbox();
 }
 

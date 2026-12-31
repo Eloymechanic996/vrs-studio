@@ -187,4 +187,15 @@ describe("juegos de ruedas en la cola", () => {
     const queue = JSON.parse(store.get("vrs:outbox:v1") ?? "[]");
     expect(queue.filter((o: { kind: string }) => o.kind === "tyreSet").map((o: { name: string }) => o.name)).toEqual(["Dos"]);
   });
+
+  it("cambiar un juego pendiente no lo pone detrás de la ficha que lo usa", async () => {
+    const { enqueueTyreSet, enqueuePit } = await import("./outbox");
+    store.set("vrs:outbox:v1", "[]");
+    const base = { kind: "tyreSet" as const, sessionId: "s", createdAt: "x", tyreSetId: "t", targetPressure: null, targetUnit: null, isStart: false };
+    enqueueTyreSet({ ...base, id: "o1", name: "Uno" });
+    enqueuePit({ kind: "pit", id: "p1", sessionId: "s", createdAt: "x", eventId: "e1", tyresChanged: true, tyreSetId: "t" } as Parameters<typeof enqueuePit>[0]);
+    enqueueTyreSet({ ...base, id: "o2", name: "Dos" });
+    const queue = JSON.parse(store.get("vrs:outbox:v1") ?? "[]");
+    expect(queue.map((o: { id: string }) => o.id)).toEqual(["o2", "p1"]);
+  });
 });
