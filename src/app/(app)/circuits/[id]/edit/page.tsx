@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { must } from "@/lib/supabase/load";
 import { createClient } from "@/lib/supabase/server";
 import { CircuitForm } from "@/components/circuit-form";
 import { circuitTitle } from "@/lib/circuits";
@@ -13,12 +14,14 @@ export default async function EditCircuitPage({ params }: { params: Promise<{ id
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  const { data: circuit } = await supabase
-    .from("circuits")
-    .select("*")
-    .eq("id", id)
-    .eq("user_id", user?.id ?? "")
-    .maybeSingle();
+  const circuit = must(
+    await supabase
+      .from("circuits")
+      .select("*")
+      .eq("id", id)
+      .eq("user_id", user?.id ?? "")
+      .maybeSingle(),
+  );
   // Los generales no se editan: se copian a tu biblioteca desde su ficha.
   if (!circuit) notFound();
 

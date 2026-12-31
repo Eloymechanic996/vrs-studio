@@ -35,13 +35,51 @@ function fastest<T extends Pick<Lap, "lap_time_ms">>(laps: T[]): T | null {
   return best;
 }
 
-function classify(laps: Lap[]): { clean: Lap[]; best: Lap | null } {
-  // Las vueltas de salida y de entrada no son ritmo: fuera de mejor vuelta y media.
-  const green = laps.filter((l) => isGreen(l) && isFlyingLap(l));
-  if (green.length === 0) return { clean: [], best: fastest(laps) };
+type PaceLap = Pick<Lap, "id" | "track_state" | "lap_kind" | "lap_time_ms">;
 
+/** Más rápida que este % de lo normal ya puede ser media vuelta. */
+const SPLIT_MAX_RATIO = 0.93;
+/** Las dos mitades juntas suman una vuelta normal, con este margen. */
+const SPLIT_SUM: [number, number] = [0.9, 1.15];
+
+/**
+ * Vueltas partidas por un toque de más: dos seguidas que juntas suman una vuelta
+ * normal (45 s y 15 s donde las demás son de 60). La de 45 no es una vuelta, y
+ * salía como la mejor.
+ */
+export function splitLaps<T extends PaceLap>(laps: T[]): [T, T][] {
+  const flying = laps.filter((l) => isGreen(l) && isFlyingLap(l));
+  if (flying.length < 3) return [];
+  const usual = median(flying.map((l) => l.lap_time_ms));
+  const out: [T, T][] = [];
+  for (let i = 0; i < laps.length - 1; i++) {
+    const [a, b] = [laps[i], laps[i + 1]];
+    if (Math.min(a.lap_time_ms, b.lap_time_ms) > usual * SPLIT_MAX_RATIO) continue;
+    const pieces = [a, b].filter(isFlyingLap);
+    const rest = flying.filter((l) => l !== a && l !== b).map((l) => l.lap_time_ms);
+    if (pieces.length === 0 || rest.length === 0) continue;
+    const normal = median(rest);
+    if (pieces.some((l) => l.lap_time_ms > normal * SPLIT_MAX_RATIO)) continue;
+    const sum = a.lap_time_ms + b.lap_time_ms;
+    if (sum < normal * SPLIT_SUM[0] || sum > normal * SPLIT_SUM[1]) continue;
+    out.push([a, b]);
+    i++; // La segunda mitad ya está emparejada.
+  }
+  return out;
+}
+
+/** Vueltas lanzadas, en verde y enteras: las que valen para medir el ritmo. */
+function paceLaps<T extends PaceLap>(laps: T[]): T[] {
+  const split = new Set(splitLaps(laps).flat().map((l) => l.id));
+  // Las vueltas de salida y de entrada no son ritmo: fuera de mejor vuelta y media.
+  const green = laps.filter((l) => isGreen(l) && isFlyingLap(l) && !split.has(l.id));
+  if (green.length === 0) return [];
   const med = median(green.map((l) => l.lap_time_ms));
-  const valid = green.filter((l) => l.lap_time_ms >= med * MIN_VALID_RATIO);
+  return green.filter((l) => l.lap_time_ms >= med * MIN_VALID_RATIO);
+}
+
+function classify(laps: Lap[]): { clean: Lap[]; best: Lap | null } {
+  const valid = paceLaps(laps);
   const best = fastest(valid);
   if (!best) return { clean: [], best: fastest(laps) };
 
@@ -49,9 +87,9 @@ function classify(laps: Lap[]): { clean: Lap[]; best: Lap | null } {
   return { clean: valid.filter((l) => l.lap_time_ms <= limit), best };
 }
 
-/** Vueltas cuyos sectores valen para la vuelta teórica: lanzadas y en verde. Si no hay ninguna, todas. */
-export function sectorLapIds(laps: Pick<Lap, "id" | "track_state" | "lap_kind">[]): Set<string> {
-  const ok = laps.filter((l) => isGreen(l) && isFlyingLap(l));
+/** Vueltas cuyos sectores valen para la vuelta teórica: lanzadas, en verde y enteras. Si no hay ninguna, todas. */
+export function sectorLapIds(laps: PaceLap[]): Set<string> {
+  const ok = paceLaps(laps);
   return new Set((ok.length > 0 ? ok : laps).map((l) => l.id));
 }
 
@@ -155,10 +193,28 @@ export interface Stint {
   decayMsPerLap: number | null;
   /** Vueltas con las que se han hecho la media y la desviación (sin salida ni entrada). */
   paceLaps: number;
-  /** Duración de la parada que abre este stint. null en el primero. */
+  /** Duración de la parada que abre este stint. null en el primero o si no se midió. */
   pitInMs: number | null;
   /** Pit In de la parada que abre este stint. null en el primero. */
   openedBy: string | null;
+}
+
+/** Un Pit Out a menos de esto del Pit In no es una parada: el coche se quedó en boxes y el crono, parado. */
+const MIN_STOP_MS = 1000;
+const NOBODY: ReadonlySet<string> = new Set();
+
+/**
+ * Lo que duró una parada. Si el coche se quedó en boxes (`stayed`, los Pit In en
+ * los que se dijo «No, se queda») no hay parada que medir: salía lo que se tardó
+ * en rellenar la ficha.
+ */
+function stopMs(
+  pair: { inId: string; inMs: number; outMs: number | null },
+  stayed: ReadonlySet<string>,
+): number | null {
+  if (pair.outMs === null || stayed.has(pair.inId)) return null;
+  const ms = pair.outMs - pair.inMs;
+  return ms < MIN_STOP_MS ? null : ms;
 }
 
 /**
@@ -204,7 +260,11 @@ function linearSlope(points: { x: number; y: number }[]): number | null {
  * durante la parada pertenece al stint que acaba. Las métricas usan vueltas
  * limpias y, si un stint no tiene ninguna, todas las suyas.
  */
-export function computeStints(laps: Lap[], events: LapEvent[]): Stint[] {
+export function computeStints(
+  laps: Lap[],
+  events: LapEvent[],
+  stayed: ReadonlySet<string> = NOBODY,
+): Stint[] {
   if (laps.length === 0) return [];
 
   const ranges: { start: number; end: number; pitInMs: number | null; openedBy: string | null }[] = [];
@@ -212,7 +272,8 @@ export function computeStints(laps: Lap[], events: LapEvent[]): Stint[] {
   let previousPit: number | null = null;
   let previousId: string | null = null;
   let open = true;
-  for (const { inId, inMs, outMs } of pitPairs(events)) {
+  for (const pair of pitPairs(events)) {
+    const { inId, outMs } = pair;
     if (!open) break;
     ranges.push({
       start: cursor,
@@ -223,7 +284,7 @@ export function computeStints(laps: Lap[], events: LapEvent[]): Stint[] {
     if (outMs === null) {
       open = false;
     } else {
-      previousPit = outMs - inMs;
+      previousPit = stopMs(pair, stayed);
       previousId = inId;
       cursor = outMs;
     }
@@ -233,6 +294,7 @@ export function computeStints(laps: Lap[], events: LapEvent[]): Stint[] {
   }
 
   const clean = cleanLapIds(laps);
+  const split = new Set(splitLaps(laps).flat().map((l) => l.id));
   const stints: Stint[] = [];
   for (const range of ranges) {
     const stintLaps = laps.filter(
@@ -243,7 +305,7 @@ export function computeStints(laps: Lap[], events: LapEvent[]): Stint[] {
     const cleanInStint = stintLaps.filter((l) => clean.has(l.id));
     // Sin vueltas limpias (lluvia, otras gomas) cuentan las lanzadas, y sólo si no
     // hay ninguna, todas: la de salida y la de entrada no son ritmo.
-    const flying = stintLaps.filter(isFlyingLap);
+    const flying = stintLaps.filter((l) => isFlyingLap(l) && !split.has(l.id));
     const pace = cleanInStint.length > 0 ? cleanInStint : flying;
     const reference = pace.length > 0 ? pace : stintLaps;
     const times = reference.map((l) => l.lap_time_ms);
@@ -267,10 +329,7 @@ export function computeStints(laps: Lap[], events: LapEvent[]): Stint[] {
   return stints;
 }
 
-/** Suma de las paradas completas (Pit In seguido de Pit Out). */
-export function totalPitTimeMs(events: LapEvent[]): number {
-  return pitPairs(events).reduce(
-    (total, { inMs, outMs }) => (outMs === null ? total : total + outMs - inMs),
-    0,
-  );
+/** Suma de las paradas medidas (Pit In seguido de Pit Out, sin las que se quedó en boxes). */
+export function totalPitTimeMs(events: LapEvent[], stayed: ReadonlySet<string> = NOBODY): number {
+  return pitPairs(events).reduce((total, pair) => total + (stopMs(pair, stayed) ?? 0), 0);
 }

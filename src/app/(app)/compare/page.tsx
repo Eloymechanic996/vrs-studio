@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { format } from "date-fns";
 import { ArrowLeft, GitCompare } from "lucide-react";
+import { isMissingTable, must } from "@/lib/supabase/load";
 import { createClient } from "@/lib/supabase/server";
 import { MultiLapChart } from "@/components/lap-chart";
 import { StatCell } from "@/components/stat-cell";
@@ -41,12 +42,14 @@ export default async function ComparePage({
   const b = pick(params.b);
   const supabase = await createClient();
 
-  const { data: sessions } = await supabase
-    .from("sessions")
-    .select("id, name, date, circuit, driver, modality, session_type")
-    .order("date", { ascending: false })
-    .order("created_at", { ascending: false })
-    .limit(200);
+  const sessions = must(
+    await supabase
+      .from("sessions")
+      .select("id, name, date, circuit, driver, modality, session_type")
+      .order("date", { ascending: false })
+      .order("created_at", { ascending: false })
+      .limit(200),
+  );
 
   const [sessionA, sessionB] = await Promise.all([
     a ? loadSessionWithLaps(supabase, a) : Promise.resolve(null),
@@ -88,9 +91,9 @@ async function loadSessionWithLaps(
   supabase: Awaited<ReturnType<typeof createClient>>,
   id: string,
 ): Promise<SessionWithLaps | null> {
-  const { data: session } = await supabase.from("sessions").select("*").eq("id", id).maybeSingle();
+  const session = must(await supabase.from("sessions").select("*").eq("id", id).maybeSingle());
   if (!session) return null;
-  const [{ data: laps }, { data: pits }, { data: pitIns }] = await Promise.all([
+  const [lapRows, pitRows, pitInRows] = await Promise.all([
     supabase.from("laps").select("*").eq("session_id", id).order("lap_number", { ascending: true }),
     supabase.from("pit_stops").select("*").eq("session_id", id),
     supabase
@@ -100,6 +103,9 @@ async function loadSessionWithLaps(
       .eq("event_type", "Pit In")
       .order("elapsed_ms", { ascending: true }),
   ]);
+  const laps = must(lapRows);
+  const pitIns = must(pitInRows);
+  const pits = isMissingTable(pitRows.error) ? [] : must(pitRows);
   const byEvent = new Map((pits ?? []).map((r) => [r.event_id, fromRow(r)]));
   const ordered = (pitIns ?? []).map((e) => byEvent.get(e.id)).filter((d) => d !== undefined);
   const fuel = fuelUse(

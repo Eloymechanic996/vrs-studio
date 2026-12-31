@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { MapPin, Timer } from "lucide-react";
+import { must } from "@/lib/supabase/load";
 import { createClient } from "@/lib/supabase/server";
 import { CircuitDetails } from "@/components/circuit-details";
 import { buttonVariants } from "@/components/ui/button";
@@ -21,7 +22,7 @@ export default async function SharedCircuitPage({ params }: { params: Promise<{ 
   const { token } = await params;
   if (!/^[A-Za-z0-9]{12,32}$/.test(token)) notFound();
   const supabase = await createClient();
-  const { data } = await supabase.rpc("get_shared_circuit", { p_token: token });
+  const data = must(await supabase.rpc("get_shared_circuit", { p_token: token }));
   if (!data) notFound();
   const circuit = data as unknown as SharedCircuit;
   const signedIn = await isSignedIn();

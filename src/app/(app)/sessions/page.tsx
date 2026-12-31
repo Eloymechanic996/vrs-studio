@@ -14,6 +14,7 @@ import { createClient } from "@/lib/supabase/server";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
+import { Notice } from "@/components/ui/notice";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { SESSION_TYPE_LABELS, SESSION_TYPES } from "@/lib/labels";
 import { computeLapStats } from "@/lib/stats";
@@ -61,7 +62,7 @@ export default async function DashboardPage({
       query = query.or(`name.ilike.%${safe}%,circuit.ilike.%${safe}%,driver.ilike.%${safe}%`);
   }
 
-  const [{ data: sessions, count, error }, { data: upcoming }] = await Promise.all([
+  const [{ data: sessions, count, error }, { data: upcoming, error: upcomingError }] = await Promise.all([
     query,
     !filtering && page === 1
       ? supabase
@@ -81,6 +82,7 @@ export default async function DashboardPage({
             driver: string | null;
             date: string;
           }[],
+          error: null,
         }),
   ]);
   const totalPages = Math.max(1, Math.ceil((count ?? 0) / PAGE_SIZE));
@@ -138,6 +140,12 @@ export default async function DashboardPage({
           Buscar
         </Button>
       </form>
+
+      {upcomingError && !error ? (
+        <Notice tone="error">
+          No se han podido cargar tus próximas sesiones. Siguen guardadas: recarga la página.
+        </Notice>
+      ) : null}
 
       {hasUpcoming ? (
         <section aria-labelledby="upcoming-title" className="flex flex-col gap-3">

@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { format } from "date-fns";
 import { Timer } from "lucide-react";
+import { must } from "@/lib/supabase/load";
 import { createClient } from "@/lib/supabase/server";
 import { LapChart } from "@/components/lap-chart";
 import { PublicAutoRefresh } from "@/components/public-auto-refresh";
@@ -48,7 +49,7 @@ export default async function PublicSessionPage({
   const { slug } = await params;
   const supabase = await createClient();
 
-  const { data } = await supabase.rpc("get_public_session", { p_slug: slug });
+  const data = must(await supabase.rpc("get_public_session", { p_slug: slug }));
   if (!data) notFound();
   const { session, laps: rawLaps, events, sectors } = data as unknown as PublicSession;
   // Las notas de cada vuelta son privadas: nunca llegan al navegador de quien

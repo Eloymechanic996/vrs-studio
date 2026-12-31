@@ -13,7 +13,7 @@ import {
 } from "@/lib/stats";
 import type { Lap, LapEvent } from "@/lib/supabase/types";
 import { formatLapTime } from "@/lib/utils";
-import { fuelUse, mountTimeline, pitTotals, type PitStopData, type TyreSet } from "@/lib/pit-stops";
+import { fuelUse, mountTimeline, pitTotals, stayedInPits, type PitStopData, type TyreSet } from "@/lib/pit-stops";
 import { PitStopsCard, stopsInOrder } from "./pit-stops-card";
 import { targetText, TyreSetsCard } from "./tyre-sets";
 
@@ -32,7 +32,9 @@ export function StintsTab({
   tyreSets: TyreSet[];
   pendingSetIds: Set<string>;
 }) {
-  const stints = computeStints(laps, events);
+  // Si se quedó en boxes, esa parada no tiene tiempo: volvió a salir más tarde.
+  const stayed = stayedInPits(pitStops.values());
+  const stints = computeStints(laps, events, stayed);
   // Qué juego llevaba cada stint y en qué stints se ha montado cada juego.
   const timeline = mountTimeline(events, pitStops, tyreSets);
   const setOf = (st: Stint) => tyreSets.find((t) => t.id === timeline.get(st.openedBy)) ?? null;
@@ -45,7 +47,7 @@ export function StintsTab({
   const setsCard = (
     <TyreSetsCard sessionId={sessionId} sets={tyreSets} pendingIds={pendingSetIds} usage={usage} />
   );
-  const totalPit = totalPitTimeMs(events);
+  const totalPit = totalPitTimeMs(events, stayed);
   const stops = stopsInOrder(events, pitStops);
   const totals = pitTotals(stops.map((s) => s.data));
   // Todas las paradas cuentan para las vueltas entre una y otra, tengan ficha o no.
@@ -160,6 +162,8 @@ function StintCard({ stint, tyreSet }: { stint: Stint; tyreSet: TyreSet | null }
           </CardTitle>
           {stint.pitInMs !== null ? (
             <Badge variant="muted">Parada previa: {formatLapTime(stint.pitInMs)}</Badge>
+          ) : stint.openedBy !== null ? (
+            <Badge variant="muted">Otra salida</Badge>
           ) : (
             <Badge variant="info">Inicial</Badge>
           )}

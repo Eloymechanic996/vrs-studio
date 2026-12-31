@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { SessionForm } from "@/components/session-form";
+import { must } from "@/lib/supabase/load";
 import { createClient } from "@/lib/supabase/server";
 import { loadCircuitOptions } from "@/lib/circuit-options";
 
@@ -10,7 +11,7 @@ export default async function EditSessionPage({
 }) {
   const { id } = await params;
   const supabase = await createClient();
-  const { data: session } = await supabase.from("sessions").select("*").eq("id", id).maybeSingle();
+  const session = must(await supabase.from("sessions").select("*").eq("id", id).maybeSingle());
   if (!session) notFound();
   const circuits = await loadCircuitOptions(supabase);
 

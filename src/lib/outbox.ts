@@ -7,9 +7,11 @@ import type {
   Lap,
   LapEvent,
   LapSector,
+  Setup,
   TrackState,
 } from "@/lib/supabase/types";
 import type { LapKind } from "@/lib/lap-kind";
+import { setupValues, type SetupValues } from "@/lib/setup-fields";
 import type { PitStopData, PressureUnit, TyreSet } from "@/lib/pit-stops";
 
 /**
@@ -67,7 +69,13 @@ export interface TyreSetOp extends BaseOp {
   isStart: boolean;
 }
 
-export type OutboxOp = LapOp | EventOp | PitOp | TyreSetOp;
+/** El setup entero de la sesión: cada guardado pisa el anterior. */
+export interface SetupOp extends BaseOp {
+  kind: "setup";
+  values: SetupValues;
+}
+
+export type OutboxOp = LapOp | EventOp | PitOp | TyreSetOp | SetupOp;
 
 const STORAGE_KEY = "vrs:outbox:v1";
 const SYNCED_TTL_MS = 2 * 60 * 1000;
@@ -172,6 +180,17 @@ export function enqueueTyreSet(op: TyreSetOp) {
     if (at === -1) return [...list, op];
     return list.flatMap((o, i) => (i === at ? [op] : pending(o) ? [] : [o]));
   });
+  void flushOutbox();
+}
+
+/** Guarda el setup de una sesión: sólo hace falta enviar el último. */
+export function enqueueSetup(op: SetupOp) {
+  mutate((list) => [
+    ...list.filter(
+      (o) => !(o.kind === "setup" && o.sessionId === op.sessionId && o.id !== sendingId),
+    ),
+    op,
+  ]);
   void flushOutbox();
 }
 
@@ -301,6 +320,12 @@ async function sendOp(op: OutboxOp) {
       },
       { onConflict: "id" },
     );
+    return error;
+  }
+  if (op.kind === "setup") {
+    const { error } = await supabase
+      .from("setups")
+      .upsert({ session_id: op.sessionId, ...op.values }, { onConflict: "session_id" });
     return error;
   }
   const { error } = await supabase.from("events").upsert(
@@ -505,6 +530,17 @@ export function mergePitStops(
     else failed.delete(eventId);
   }
   return { stops, pendingIds, failed };
+}
+
+/** Setup de la sesión: lo último escrito en este dispositivo manda sobre lo del servidor. */
+export function mergeSetup(
+  server: Setup | null,
+  queue: OutboxOp[],
+  sessionId: string,
+): { values: SetupValues; op: SetupOp | null } {
+  const op =
+    queue.filter((o): o is SetupOp => o.kind === "setup" && o.sessionId === sessionId).at(-1) ?? null;
+  return { values: op?.values ?? setupValues(server), op };
 }
 
 /** Juegos de ruedas: lo guardado en este dispositivo manda sobre lo del servidor. */

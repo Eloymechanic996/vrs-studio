@@ -76,6 +76,14 @@ export function reset(
   );
 }
 
+/**
+ * El coche se queda en boxes: el crono se para donde entró, no donde se guardó la
+ * ficha. Un milisegundo después de lo último marcado, para que quede detrás.
+ */
+export function stayInBox(lastMarkedMs: number): StopwatchState {
+  return createStopwatch(Math.round(lastMarkedMs) + 1);
+}
+
 export interface CompletedLap {
   lapMs: number;
   totalMs: number;

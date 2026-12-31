@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { MapPin, Plus } from "lucide-react";
+import { allRows, must } from "@/lib/supabase/load";
 import { createClient } from "@/lib/supabase/server";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
@@ -10,9 +11,16 @@ export const metadata: Metadata = { title: "Circuitos" };
 
 export default async function CircuitsPage() {
   const supabase = await createClient();
-  const [{ data: circuits }, { data: used }] = await Promise.all([
-    supabase.from("circuits").select("*").order("name").order("layout_name"),
-    supabase.from("sessions").select("circuit_id").not("circuit_id", "is", null),
+  const [circuits, used] = await Promise.all([
+    supabase.from("circuits").select("*").order("name").order("layout_name").then(must),
+    allRows((from, to) =>
+      supabase
+        .from("sessions")
+        .select("circuit_id")
+        .not("circuit_id", "is", null)
+        .order("id")
+        .range(from, to),
+    ),
   ]);
   const counts = new Map<string, number>();
   for (const s of used ?? []) if (s.circuit_id) counts.set(s.circuit_id, (counts.get(s.circuit_id) ?? 0) + 1);
